@@ -1,0 +1,177 @@
+# OpenProjectPlan
+
+A web app where neighbors draft, improve, and rally support for community
+infrastructure and business plans. It works like GitHub, but for civic plans
+instead of code:
+
+- **Projects**: public or private plans, each with a guided template (need, solution, site, budget, policy, timeline, team, how to help).
+- **Versioned plans**: every save is a version. Nothing is lost, and every change is visible.
+- **Proposals**: anyone with an account can propose an amendment. Owners see tracked changes, then merge it, edit and merge it, or decline it with a note.
+- **Support**: anyone, even without an account, can upvote, comment, and pledge money, time, or in-kind help. Pledges are promises; no money moves yet.
+- **Roadmap and policy tracker**: milestones, tasks, and the laws, permits, and decisions a project depends on.
+- **Documents and images**: renderings, photos, budgets, letters, and studies, in private object storage (Cloudflare R2 or any S3-compatible service). Photos lose their EXIF/location data, PDFs and Word files are searchable, and neighbors' uploads wait for a maintainer. Images lead the project's overview page.
+- **MCP server**: people connect their AI assistant (Claude, ChatGPT, Cursor, Claude Code, etc.) to read projects and files, pull numbers for reports and dashboards, write funding requests, and file proposals and documents. Agents never change a plan or share a file directly, and everything they write is labeled as AI-made.
+
+> Branding, region, neighborhoods, and welcome greetings are configured in one place: `src/lib/site.ts`.
+
+## Prerequisites
+
+- **Node.js 22.19 or newer** (Node 24 LTS recommended)
+- **npm**
+- **Google Chrome** (optional — only needed to run Playwright E2E tests via `npm run test:e2e`; override the binary path with `CHROME_PATH`)
+
+## Run it locally
+
+```bash
+git clone https://github.com/JonathanCokely/OpenProjectPlan.git
+cd OpenProjectPlan
+npm install
+cp .env.example .env.local   # optional locally
+npm run dev                  # http://localhost:3000
+```
+
+No database or external storage setup is required for local development. When `DATABASE_URL` is unset, the app uses an embedded Postgres database (PGlite) stored in `.data/pglite` and applies pending migrations automatically on startup. Uploaded files are stored locally in `.data/uploads`.
+
+### Sample data
+
+To load a sample project with documents and images (including two waiting for review), stop the dev server first so PGlite is not locked, then run:
+
+```bash
+npm run seed
+```
+
+Sign in with either sample account using password `sample-password-123`:
+
+- `organizer@example.com` (project owner)
+- `neighbor@example.com` (community contributor)
+
+Re-running `npm run seed` is safe and adds sample files if they are missing.
+
+## Environment variables
+
+All environment variables are optional in local development. See `.env.example` for defaults and comments.
+
+| Variable | Required in prod | Purpose |
+|---|---|---|
+| `DATABASE_URL` | Yes | Postgres connection string (use the **pooled** URL on Neon). Unset uses embedded PGlite at `.data/pglite`. |
+| `PGLITE_DIR` | No | Custom directory for embedded PGlite (default: `.data/pglite`). |
+| `AUTO_MIGRATE` | No | Set `true` to run pending migrations on startup when using `DATABASE_URL` (prefer `npm run db:migrate` in production). |
+| `BETTER_AUTH_SECRET` | Yes | Auth signing secret. Generate with `npx auth secret`. |
+| `BETTER_AUTH_URL` | Yes | Public URL of the app (e.g. `https://openprojectplan.org`). Used for auth callbacks and as the MCP OAuth resource ID. |
+| `R2_ACCOUNT_ID` | For uploads | Cloudflare account ID shortcut for R2 (or set `S3_ENDPOINT` directly for any S3-compatible service). |
+| `S3_ENDPOINT` | For non-R2 S3 | Full S3-compatible endpoint URL (e.g. Backblaze B2, AWS S3, MinIO). |
+| `S3_BUCKET` | For uploads | Private bucket name (e.g. `openprojectplan-files`). |
+| `S3_ACCESS_KEY_ID` | For uploads | Storage API access key ID. |
+| `S3_SECRET_ACCESS_KEY` | For uploads | Storage API secret access key. |
+| `S3_REGION` | No | Storage region (default: `auto`, which works for Cloudflare R2). |
+| `S3_FORCE_PATH_STYLE` | No | Path-style URLs (`true` by default). Set `false` for virtual-hosted bucket URLs. |
+| `STORAGE_DRIVER` | No | `s3`, `local`, or `none`. Auto-detected from `S3_BUCKET` (defaults to `local` in dev, `none` in prod). |
+| `LOCAL_STORAGE_DIR` | No | Local upload folder when using `local` storage (default: `.data/uploads`). |
+| `UPLOAD_MAX_MB` | No | Max single file size in MB (default: `25`). |
+| `PROJECT_STORAGE_QUOTA_MB` | No | Max total storage per project in MB (default: `500`). |
+| `CRON_SECRET` | Recommended | Bearer token for `/api/cron/cleanup-uploads` (daily cleanup of unfinished uploads via `vercel.json`). Generate with `openssl rand -hex 32`. |
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the Next.js development server on `http://localhost:3000` |
+| `npm run build` / `npm start` | Create and serve a production build |
+| `npm test` | Run Vitest unit and integration tests (uses in-memory PGlite and in-memory storage) |
+| `npm run test:watch` | Run Vitest in watch mode |
+| `npm run test:e2e` | Run Playwright browser tests for the core flow, uploads/review, MCP OAuth flow, and phone layout (uses local Chrome; set `E2E_BASE_URL` to target a running server) |
+| `npm run typecheck` | Run Next.js typegen and TypeScript typechecking |
+| `npm run lint` | Run ESLint |
+| `npm run db:generate` | Generate a Drizzle migration after editing `src/server/db/schema.ts` |
+| `npm run db:migrate` | Apply SQL migrations in `drizzle/` to `DATABASE_URL` |
+| `npm run db:studio` | Open Drizzle Studio to browse the database |
+| `npm run auth:generate` | Regenerate Better Auth schema (`src/server/db/auth-schema.ts`) after changing auth plugins |
+| `npm run seed` | Load the sample project, accounts, and files |
+
+## How it's built
+
+One TypeScript app with three front doors (public pages, the signed-in app, and
+the MCP endpoint) that all call one shared domain layer. That layer is the only
+code that touches the database, so permissions and validation are identical
+whether a person clicks a button or an AI agent calls a tool.
+
+| Layer | Choice |
+|---|---|
+| Framework | Next.js 16 (App Router, Cache Components) on Vercel |
+| Database | Neon Postgres in production; embedded PGlite locally and in tests |
+| Data access | Drizzle ORM 0.45 with SQL migrations in `drizzle/` |
+| Auth | Better Auth: email + password, guest sessions, OAuth 2.1 server for MCP clients |
+| MCP | MCP TypeScript SDK v2 (2026-07-28 spec, stateless) at `/api/mcp` |
+| Files | Cloudflare R2 / S3 API (private bucket, signed links), local disk in development; `sharp`, `unpdf`, `mammoth` |
+| Editor | Tiptap with Markdown in and out; plans are stored as Markdown sections |
+| UI | Tailwind CSS 4, shadcn-style components, Overpass font |
+| Validation | Zod 4, shared by forms, Server Actions, and MCP tools |
+| Tests | Vitest (unit + integration) and Playwright (end-to-end) |
+
+```
+src/
+  app/                 pages, layouts, and route handlers (/api/auth, /api/mcp, /api/cron, /api/storage)
+  components/          UI (plan editor, diff view, forms, badges, brand components)
+  lib/                 shared helpers; lib/sections.ts holds diff, merge, and patch logic; lib/site.ts holds site config
+  server/
+    domain/            the shared domain layer: projects, plan, proposals, support, roadmap, files, metrics
+    actions/           Server Actions: thin wrappers around the domain layer
+    mcp/               MCP tools, prompts, and resources: thin wrappers around the domain layer
+    storage/           private object storage (S3/R2, local disk, in-memory for tests)
+    files/             upload validation: file type detection, EXIF stripping, previews, text extraction
+    db/                Drizzle schema and connection
+    auth.ts            Better Auth configuration
+scripts/               database seeding and sample file generation
+drizzle/               SQL migrations
+tests/                 Vitest unit and integration tests
+e2e/                   Playwright end-to-end tests
+```
+
+## Connect an AI assistant (MCP)
+
+The MCP server lives at `<your URL>/api/mcp`. Clients sign in with OAuth 2.1 using
+the app's own sign-in and consent pages, receiving an access token bound to that URL.
+
+- **Claude Code (local)**:
+  ```bash
+  claude mcp add --transport http openprojectplan http://localhost:3000/api/mcp
+  ```
+- **Claude, ChatGPT, and other hosted apps**: require a public HTTPS URL. Deploy first, then add `https://<your-domain>/api/mcp` as a custom connector.
+- **MCP Inspector (manual testing)**: `npx @modelcontextprotocol/inspector`
+
+Visit `/connect-ai` in the running app for the full list of available tools, ready-made prompts, and safety guarantees.
+
+## Deploy (Vercel + Neon + Cloudflare R2)
+
+1. **Database (Neon)**: Create a Neon Postgres project and copy the **pooled** connection string.
+2. **Auth secret**: Generate a secret with `npx auth secret`.
+3. **Run migrations**: Apply migrations to Neon:
+   ```bash
+   DATABASE_URL="<neon pooled url>" npm run db:migrate
+   ```
+4. **File storage (Cloudflare R2)**:
+   - Create a private R2 bucket (e.g. `openprojectplan-files`) with public access disabled.
+   - Add a bucket CORS policy allowing `PUT`, `GET`, and `HEAD` from your production domain (and `http://localhost:3000` if testing locally) with allowed headers `content-type`, `content-disposition`, `cache-control` and exposed header `ETag`.
+   - Create an Account API token with **Object Read & Write** scoped to the bucket and copy the Access Key ID and Secret Access Key.
+5. **Configure Vercel**: Import `https://github.com/JonathanCokely/OpenProjectPlan.git` in Vercel and set:
+   - `DATABASE_URL`
+   - `BETTER_AUTH_SECRET`
+   - `BETTER_AUTH_URL` (your production URL, e.g. `https://openprojectplan.org`)
+   - `R2_ACCOUNT_ID`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
+   - `CRON_SECRET` (`openssl rand -hex 32`)
+6. **Deploy**: Vercel's free Hobby plan is for non-commercial use; move to Pro once running commercially.
+
+Run `npm run db:migrate` again whenever a new migration is added to `drizzle/`.
+
+## What's next
+
+Milestone 1 covered the core loop; files and the expanded MCP connector came next. Planned:
+
+1. **Diagrams**: Excalidraw sketches and Mermaid flowcharts inside plan sections, and images from the project's files placed inside plan sections.
+2. **Charts in the app**: the metrics behind the MCP dashboard tools, drawn on the project page and the dashboard.
+3. **Map discovery**: PostGIS + MapLibre, "projects near me", and neighborhood pages.
+4. **Teams**: organizations (neighborhood associations, CDCs), maintainer invitations.
+5. **Notifications**: email via Resend for new proposals, files to review, reviews, and comments.
+6. **Trust and safety**: bot checks (Cloudflare Turnstile), virus scanning for uploads, and moderation tools for guest posts.
+7. **Sharing**: generated social images, printable/PDF plan export, and an MCP Apps card so the overview renders inside AI chats.
+8. **Payments, later**: donation/rewards pledges through Stripe Connect. Investment-style raises must go through an SEC/FINRA-registered funding portal, so link out to one instead.

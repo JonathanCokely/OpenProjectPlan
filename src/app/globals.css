@@ -1,0 +1,431 @@
+@import "tailwindcss";
+
+/*
+ * "Meet at the corner": the look borrows from the Historic Northeast's own
+ * street signs. Sign green for actions and the app bar, school-zone yellow
+ * for support, and the other sign colors keep their street meanings
+ * (blue = information, orange = work underway). Violet marks AI-made content
+ * only. See docs/brand.md before adding colors.
+ */
+@theme {
+  /* Surfaces and text */
+  --color-paper: #f3f5f4; /* sidewalk */
+  --color-card: #ffffff;
+  --color-ink: #172033; /* night */
+  --color-muted: #e9eeec;
+  --color-muted-foreground: #4e5a66;
+  --color-line: #dce2df;
+  --color-line-strong: #bcc5c1;
+  --color-control: #8a9691; /* form borders: 3:1 against white */
+
+  /* Sign green: primary actions, the app bar, "done" */
+  --color-primary: #0a6b4e;
+  --color-primary-hover: #08553e;
+  --color-primary-soft: #e3f1eb;
+  --color-primary-line: #b5d8c8;
+
+  /* School-zone yellow: supporting and pledging */
+  --color-support: #ffc72c;
+  --color-support-hover: #f2b705;
+  --color-support-soft: #fff4d1;
+  --color-support-line: #f3d98a;
+  --color-support-ink: #6b4e00;
+
+  /* Work-zone orange: work underway */
+  --color-work: #f58220;
+  --color-work-soft: #fde8d7;
+  --color-work-line: #f6c39a;
+  --color-work-ink: #8a3b00;
+
+  /* Service blue: information, planning, open items */
+  --color-info: #1f5aa6;
+  --color-info-soft: #e5eef9;
+  --color-info-line: #bcd0ec;
+
+  --color-danger: #b3261e;
+  --color-danger-hover: #951f18;
+  --color-danger-soft: #fbe9e7;
+  --color-danger-line: #f1c0ba;
+
+  /* AI-made content, and nothing else */
+  --color-agent: #5b4bb7;
+  --color-agent-soft: #efedfb;
+  --color-agent-line: #d5cff3;
+
+  /* Tracked changes */
+  --color-added: #1d5c33;
+  --color-added-soft: #e1f3e6;
+  --color-removed: #8f1d1d;
+  --color-removed-soft: #fbe7e4;
+
+  /* Overpass is an open-source take on Highway Gothic, the lettering on U.S. street signs. */
+  --font-sans:
+    var(--font-overpass), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    "Noto Sans", sans-serif;
+  --font-mono:
+    var(--font-overpass-mono), ui-monospace, "SFMono-Regular", Menlo, Consolas,
+    monospace;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: rgb(10 107 78 / 0.12);
+    /* Anchor jumps clear the sticky app bar */
+    scroll-padding-top: 5rem;
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-feature-settings: "kern", "liga";
+  }
+
+  ::selection {
+    background: var(--color-support-soft);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  /* Dark surfaces (the app bar, the footer) use a yellow focus ring instead. */
+  .on-dark :focus-visible {
+    outline-color: var(--color-support);
+  }
+
+  /* Light panels that open from a dark surface, such as the phone menu. */
+  .on-dark .on-light :focus-visible {
+    outline-color: var(--color-ink);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+}
+
+@layer components {
+  /* -------------------------------------------------------------------------
+ * Street signs
+ * ---------------------------------------------------------------------- */
+
+  /* A street-name blade: sign green, white lettering, a white inset border. */
+  .street-sign {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
+    border-radius: 0.375rem;
+    background: var(--color-primary);
+    color: #fff;
+    font-weight: 700;
+    line-height: 1;
+    outline: 1.5px solid rgb(255 255 255 / 0.92);
+    outline-offset: -3.5px;
+    padding: 0.5em 0.8em 0.4em;
+    white-space: nowrap;
+  }
+
+  a.street-sign:hover {
+    background: var(--color-primary-hover);
+  }
+
+  a.street-sign:focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  a.street-sign[aria-current="true"] {
+    background: var(--color-ink);
+  }
+
+  /* The small block number at the end of a real street sign; here, a language name or city. */
+  .street-sign .street-sign-note {
+    font-size: 0.66em;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    opacity: 0.85;
+  }
+
+  /* Welcome signpost on the home page: blades mounted on one pole. */
+  .signpost {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.5rem 0 1.75rem;
+  }
+
+  @media (min-width: 48rem) {
+    .signpost {
+      gap: 0.55rem;
+      padding-bottom: 2.25rem;
+    }
+  }
+
+  .signpost::before {
+    /* the pole */
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0.6rem;
+    left: 50%;
+    width: 0.55rem;
+    translate: -50% 0;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #6f7b78, #a9b3b0 45%, #6f7b78);
+  }
+
+  .signpost::after {
+    /* the footing */
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: 5.5rem;
+    height: 0.75rem;
+    translate: -50% 0;
+    border-radius: 999px 999px 0.25rem 0.25rem;
+    background: #c9d1ce;
+  }
+
+  .signpost .street-sign {
+    position: relative;
+    font-size: 1rem;
+    rotate: var(--blade-tilt, 0deg);
+    translate: var(--blade-shift, 0) 0;
+    box-shadow: 0 1px 0 rgb(23 32 51 / 0.18);
+  }
+
+  .signpost .street-sign:first-child {
+    font-size: 1.3rem;
+  }
+
+  @media (min-width: 48rem) {
+    .signpost .street-sign {
+      font-size: 1.05rem;
+    }
+    .signpost .street-sign:first-child {
+      font-size: 1.45rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .signpost .street-sign {
+      animation: blade-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      animation-delay: calc(var(--blade-index, 0) * 55ms);
+    }
+  }
+
+  @keyframes blade-in {
+    from {
+      opacity: 0;
+      rotate: 0deg;
+      translate: 0 0;
+    }
+  }
+
+  /* -------------------------------------------------------------------------
+ * Layout helpers
+ * ---------------------------------------------------------------------- */
+
+  /* One-line rows of chips that scroll sideways on small screens. */
+  .chip-scroller {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    /* Matches the row's side padding so snapping keeps the first chip off the screen edge. */
+    scroll-padding-inline: 1rem;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 2.5rem),
+      transparent
+    );
+  }
+
+  .chip-scroller::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chip-scroller > * {
+    flex-shrink: 0;
+    scroll-snap-align: start;
+  }
+
+  /* Bottom sheet for phones, built on <dialog>. */
+  dialog.sheet {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 34rem;
+    max-height: 88dvh;
+    border: 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+    padding: 0;
+    background: var(--color-card);
+    color: var(--color-ink);
+    box-shadow: 0 -12px 40px -12px rgb(23 32 51 / 0.45);
+  }
+
+  dialog.sheet::backdrop {
+    background: rgb(23 32 51 / 0.5);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.sheet[open] {
+      animation: sheet-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+  }
+
+  @keyframes sheet-up {
+    from {
+      translate: 0 40%;
+      opacity: 0.4;
+    }
+  }
+
+  /* -------------------------------------------------------------------------
+ * Rendered plan Markdown
+ * ---------------------------------------------------------------------- */
+
+  .prose-plan {
+    line-height: 1.65;
+    font-size: 1.0625rem;
+    overflow-wrap: anywhere;
+    max-width: 72ch;
+  }
+  .prose-plan > * + * {
+    margin-top: 0.85em;
+  }
+  .prose-plan h1,
+  .prose-plan h2,
+  .prose-plan h3,
+  .prose-plan h4 {
+    font-weight: 700;
+    line-height: 1.25;
+    margin-top: 1.4em;
+  }
+  .prose-plan h3 {
+    font-size: 1.15rem;
+  }
+  .prose-plan h4 {
+    font-size: 1.0625rem;
+  }
+  .prose-plan strong {
+    font-weight: 700;
+  }
+  .prose-plan a {
+    color: var(--color-primary);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .prose-plan ul {
+    list-style: disc;
+    padding-left: 1.3em;
+  }
+  .prose-plan ol {
+    list-style: decimal;
+    padding-left: 1.3em;
+  }
+  .prose-plan li + li {
+    margin-top: 0.3em;
+  }
+  .prose-plan li::marker {
+    color: var(--color-primary);
+  }
+  .prose-plan blockquote {
+    border-left: 4px solid var(--color-support);
+    padding-left: 1em;
+    color: var(--color-muted-foreground);
+  }
+  .prose-plan code {
+    background: var(--color-muted);
+    border-radius: 4px;
+    padding: 0.1em 0.35em;
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+  }
+  .prose-plan pre {
+    background: var(--color-muted);
+    border-radius: 8px;
+    padding: 0.9em 1em;
+    overflow-x: auto;
+  }
+  .prose-plan pre code {
+    background: none;
+    padding: 0;
+  }
+  /* Wide tables scroll inside the plan instead of stretching the page. */
+  .prose-plan table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 0.95em;
+    overflow-wrap: normal;
+  }
+  .prose-plan th,
+  .prose-plan td {
+    border: 1px solid var(--color-line);
+    padding: 0.45em 0.7em;
+    text-align: left;
+  }
+  .prose-plan th {
+    background: var(--color-muted);
+    font-weight: 700;
+  }
+  .prose-plan em {
+    color: var(--color-muted-foreground);
+  }
+  .prose-plan hr {
+    border-color: var(--color-line);
+  }
+
+  /* -------------------------------------------------------------------------
+ * Rich-text editor (Tiptap)
+ * ---------------------------------------------------------------------- */
+
+  .tiptap {
+    min-height: 7rem;
+    max-width: none;
+    padding: 0.75rem 0.9rem;
+    outline: none;
+  }
+  .tiptap:focus-visible {
+    outline: none;
+  }
+  .tiptap p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    color: var(--color-muted-foreground);
+    float: left;
+    height: 0;
+    pointer-events: none;
+  }
+
+  /* -------------------------------------------------------------------------
+ * Tracked changes
+ * ---------------------------------------------------------------------- */
+
+  .diff-added {
+    background: var(--color-added-soft);
+    color: var(--color-added);
+    text-decoration: none;
+    border-radius: 3px;
+  }
+  .diff-removed {
+    background: var(--color-removed-soft);
+    color: var(--color-removed);
+    text-decoration: line-through;
+    border-radius: 3px;
+  }
+}
