@@ -8,6 +8,7 @@ import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
 import { Pool } from "pg";
 import { env } from "../env";
+import { withExplicitSslMode } from "./connection-string";
 import * as schema from "./schema";
 
 export type Schema = typeof schema;
@@ -127,7 +128,7 @@ export function connectPglite(dataDir?: string): DbConnection {
 
 /** Real Postgres (Neon in production). Use the pooled connection string on serverless hosts. */
 export function connectPostgres(connectionString: string): DbConnection {
-  const pool = new Pool({ connectionString, max: env.isProduction ? 5 : 10 });
+  const pool = new Pool({ connectionString: withExplicitSslMode(connectionString), max: env.isProduction ? 5 : 10 });
   const db = drizzleNodePg({ client: pool, schema });
   return {
     db: db as unknown as Database,

@@ -2,10 +2,14 @@
  * Loads a sample project so there's something to click through locally.
  *   npm run seed
  * Safe to re-run: it skips accounts and the project if they already exist.
+ * Uses the same database as `npm run dev` (DATABASE_URL from the shell, .env.local, or .env;
+ * otherwise the embedded one), and refuses hosted databases: see refuseHostedDatabase().
  */
+import "./load-env";
 import { eq } from "drizzle-orm";
 import { auth } from "@/server/auth";
 import { db, ensureDatabaseReady, getConnection } from "@/server/db";
+import { describeDatabase, isLocalDatabase } from "@/server/db/connection-string";
 import { projectFiles, projects, user } from "@/server/db/schema";
 import {
   addComment,
@@ -27,6 +31,22 @@ import {
 import { conceptRendering, lotToday, simplePdf, sitePlan } from "./sample-files";
 
 const PASSWORD = "sample-password-123";
+
+/**
+ * The sample accounts share a password published in the README, so anyone could sign in
+ * as them on a live site. Seed only the embedded database or a Postgres on this machine,
+ * unless SEED_ALLOW_REMOTE=true says this hosted database is a throwaway.
+ */
+function refuseHostedDatabase() {
+  const url = process.env.DATABASE_URL;
+  if (!url || isLocalDatabase(url) || process.env.SEED_ALLOW_REMOTE === "true") return;
+  throw new Error(
+    `Not seeding ${describeDatabase(url)}: the sample accounts use the published password ` +
+      `"${PASSWORD}", so anyone could sign in as them. A live site doesn't need sample data.\n` +
+      `To seed the embedded local database instead, run: DATABASE_URL= npm run seed\n` +
+      `To seed this hosted database anyway (a throwaway Neon branch, say), run: SEED_ALLOW_REMOTE=true npm run seed`,
+  );
+}
 
 async function account(name: string, email: string): Promise<Actor> {
   const [existing] = await db.select().from(user).where(eq(user.email, email)).limit(1);
@@ -111,6 +131,7 @@ async function addSampleFiles(asOwner: Ctx, asNeighbor: Ctx, slug: string) {
 }
 
 async function main() {
+  refuseHostedDatabase();
   await ensureDatabaseReady();
   const owner = await account("Sample Organizer", "organizer@example.com");
   const neighbor = await account("Sample Neighbor", "neighbor@example.com");

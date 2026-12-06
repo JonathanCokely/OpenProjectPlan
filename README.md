@@ -32,6 +32,8 @@ npm run dev                  # http://localhost:3000
 
 No database or external storage setup is required for local development. When `DATABASE_URL` is unset, the app uses an embedded Postgres database (PGlite) stored in `.data/pglite` and applies pending migrations automatically on startup. Uploaded files are stored locally in `.data/uploads`.
 
+If `.env.local` sets `DATABASE_URL` (for example, Neon's snippet copied from Vercel), then `npm run dev`, `npm run db:migrate`, `npm run seed`, and the end-to-end tests all use that database instead. Point it at a Neon development branch, not the production database.
+
 ### Sample data
 
 To load a sample project with documents and images (including two waiting for review), stop the dev server first so PGlite is not locked, then run:
@@ -47,15 +49,18 @@ Sign in with either sample account using password `sample-password-123`:
 
 Re-running `npm run seed` is safe and adds sample files if they are missing.
 
+Because that password is published here, `npm run seed` only seeds the embedded database or a Postgres on your own machine, and refuses hosted ones such as Neon. A live site doesn't need sample data. (For a throwaway Neon branch, `SEED_ALLOW_REMOTE=true npm run seed` overrides this.)
+
 ## Environment variables
 
 All environment variables are optional in local development. See `.env.example` for defaults and comments.
 
 | Variable | Required in prod | Purpose |
 |---|---|---|
-| `DATABASE_URL` | Yes | Postgres connection string (use the **pooled** URL on Neon). Unset uses embedded PGlite at `.data/pglite`. |
+| `DATABASE_URL` | Yes | Postgres connection string (use the **pooled** URL on Neon; connecting Neon through Vercel sets it). Unset uses embedded PGlite at `.data/pglite`. |
 | `PGLITE_DIR` | No | Custom directory for embedded PGlite (default: `.data/pglite`). |
-| `AUTO_MIGRATE` | No | Set `true` to run pending migrations on startup when using `DATABASE_URL` (prefer `npm run db:migrate` in production). |
+| `MIGRATE_ON_BUILD` | No | `npm run build` applies pending migrations on Vercel production builds only. `true` also migrates other builds (for example previews with their own Neon branch); `false` never migrates during a build. |
+| `AUTO_MIGRATE` | No | Set `true` to run pending migrations on startup when using `DATABASE_URL`. Not needed on Vercel, where production builds migrate first. |
 | `BETTER_AUTH_SECRET` | Yes | Auth signing secret. Generate with `npx auth secret`. |
 | `BETTER_AUTH_URL` | Yes | Public URL of the app (e.g. `https://openprojectplan.org`). Used for auth callbacks and as the MCP OAuth resource ID. |
 | `R2_ACCOUNT_ID` | For uploads | Cloudflare account ID shortcut for R2 (or set `S3_ENDPOINT` directly for any S3-compatible service). |
@@ -76,17 +81,17 @@ All environment variables are optional in local development. See `.env.example` 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Start the Next.js development server on `http://localhost:3000` |
-| `npm run build` / `npm start` | Create and serve a production build |
+| `npm run build` / `npm start` | Create and serve a production build. On Vercel production builds, `build` first applies pending database migrations |
 | `npm test` | Run Vitest unit and integration tests (uses in-memory PGlite and in-memory storage) |
 | `npm run test:watch` | Run Vitest in watch mode |
 | `npm run test:e2e` | Run Playwright browser tests for the core flow, uploads/review, MCP OAuth flow, and phone layout (uses local Chrome; set `E2E_BASE_URL` to target a running server) |
 | `npm run typecheck` | Run Next.js typegen and TypeScript typechecking |
 | `npm run lint` | Run ESLint |
 | `npm run db:generate` | Generate a Drizzle migration after editing `src/server/db/schema.ts` |
-| `npm run db:migrate` | Apply SQL migrations in `drizzle/` to `DATABASE_URL` |
+| `npm run db:migrate` | Apply SQL migrations in `drizzle/` to the app's database: `DATABASE_URL` from the shell, `.env.local`, or `.env`, otherwise the embedded one. Prints which database first |
 | `npm run db:studio` | Open Drizzle Studio to browse the database |
 | `npm run auth:generate` | Regenerate Better Auth schema (`src/server/db/auth-schema.ts`) after changing auth plugins |
-| `npm run seed` | Load the sample project, accounts, and files |
+| `npm run seed` | Load the sample project, accounts, and files (local databases only) |
 
 ## How it's built
 
@@ -143,25 +148,21 @@ Visit `/connect-ai` in the running app for the full list of available tools, rea
 
 ## Deploy (Vercel + Neon + Cloudflare R2)
 
-1. **Database (Neon)**: Create a Neon Postgres project and copy the **pooled** connection string.
+1. **Database (Neon)**: Connect a Neon database to the project in Vercel (Storage), which sets `DATABASE_URL` for you, or create one at neon.tech and copy the **pooled** connection string.
 2. **Auth secret**: Generate a secret with `npx auth secret`.
-3. **Run migrations**: Apply migrations to Neon:
-   ```bash
-   DATABASE_URL="<neon pooled url>" npm run db:migrate
-   ```
-4. **File storage (Cloudflare R2)**:
+3. **File storage (Cloudflare R2)**:
    - Create a private R2 bucket (e.g. `openprojectplan-files`) with public access disabled.
    - Add a bucket CORS policy allowing `PUT`, `GET`, and `HEAD` from your production domain (and `http://localhost:3000` if testing locally) with allowed headers `content-type`, `content-disposition`, `cache-control` and exposed header `ETag`.
    - Create an Account API token with **Object Read & Write** scoped to the bucket and copy the Access Key ID and Secret Access Key.
-5. **Configure Vercel**: Import `https://github.com/JonathanCokely/OpenProjectPlan.git` in Vercel and set:
-   - `DATABASE_URL`
+4. **Configure Vercel**: Import `https://github.com/JonathanCokely/OpenProjectPlan.git` in Vercel and set:
+   - `DATABASE_URL` (already there if you connected Neon through Vercel)
    - `BETTER_AUTH_SECRET`
    - `BETTER_AUTH_URL` (your production URL, e.g. `https://openprojectplan.org`)
    - `R2_ACCOUNT_ID`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
    - `CRON_SECRET` (`openssl rand -hex 32`)
-6. **Deploy**: Vercel's free Hobby plan is for non-commercial use; move to Pro once running commercially.
+5. **Deploy**: Every production build applies pending migrations in `drizzle/` before the new code goes live (`scripts/migrate.ts`, through `npm run build`). A new database gets its tables on the first deploy, and later schema changes ship with the commit that adds them. If a migration fails, the build stops and Vercel keeps serving the last successful deployment. Vercel's free Hobby plan is for non-commercial use; move to Pro once running commercially.
 
-Run `npm run db:migrate` again whenever a new migration is added to `drizzle/`.
+Preview deployments skip migrations, because they share the production database unless Neon gives each preview its own branch. If you turn that on, set `MIGRATE_ON_BUILD=true` for the Preview environment (along with `BETTER_AUTH_SECRET`, which previews also need). To migrate by hand, run `DATABASE_URL="<neon url>" npm run db:migrate`.
 
 ## What's next
 
