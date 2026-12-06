@@ -62,7 +62,7 @@ All environment variables are optional in local development. See `.env.example` 
 | `MIGRATE_ON_BUILD` | No | `npm run build` applies pending migrations on Vercel production builds only. `true` also migrates other builds (for example previews with their own Neon branch); `false` never migrates during a build. |
 | `AUTO_MIGRATE` | No | Set `true` to run pending migrations on startup when using `DATABASE_URL`. Not needed on Vercel, where production builds migrate first. |
 | `BETTER_AUTH_SECRET` | Yes | Auth signing secret. Generate with `npx auth secret`. |
-| `BETTER_AUTH_URL` | Yes | Public URL of the app (e.g. `https://openprojectplan.org`). Used for auth callbacks and as the MCP OAuth resource ID. |
+| `BETTER_AUTH_URL` | Recommended | Public URL of the app, scheme and host only (e.g. `https://openprojectplan.org`). Used for auth, links, and as the MCP OAuth resource ID. On Vercel, unset means the production domain (previews use their own address). Not Neon Auth's URL: the `NEON_AUTH_*` variables the Neon integration adds are for Neon's hosted auth, which this app doesn't use. A value with a path or a Neon host is ignored, with an error in the logs. |
 | `R2_ACCOUNT_ID` | For uploads | Cloudflare account ID shortcut for R2 (or set `S3_ENDPOINT` directly for any S3-compatible service). |
 | `S3_ENDPOINT` | For non-R2 S3 | Full S3-compatible endpoint URL (e.g. Backblaze B2, AWS S3, MinIO). |
 | `S3_BUCKET` | For uploads | Private bucket name (e.g. `openprojectplan-files`). |
@@ -157,7 +157,7 @@ Visit `/connect-ai` in the running app for the full list of available tools, rea
 4. **Configure Vercel**: Import `https://github.com/JonathanCokely/OpenProjectPlan.git` in Vercel and set:
    - `DATABASE_URL` (already there if you connected Neon through Vercel)
    - `BETTER_AUTH_SECRET`
-   - `BETTER_AUTH_URL` (your production URL, e.g. `https://openprojectplan.org`)
+   - `BETTER_AUTH_URL` (your production URL with no path, e.g. `https://openprojectplan.org`; not the Neon Auth URL)
    - `R2_ACCOUNT_ID`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
    - `CRON_SECRET` (`openssl rand -hex 32`)
 5. **Deploy**: Every production build applies pending migrations in `drizzle/` before the new code goes live (`scripts/migrate.ts`, through `npm run build`). A new database gets its tables on the first deploy, and later schema changes ship with the commit that adds them. If a migration fails, the build stops and Vercel keeps serving the last successful deployment. Vercel's free Hobby plan is for non-commercial use; move to Pro once running commercially.

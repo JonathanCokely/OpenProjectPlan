@@ -16,7 +16,9 @@ export const mcpResource = `${env.appUrl}/api/mcp`;
 
 export const auth = betterAuth({
   appName: siteConfig.name,
+  // Origin only (checked in env.ts): a path here would move every auth route off /api/auth.
   baseURL: env.appUrl,
+  trustedOrigins: env.trustedOrigins,
   secret: env.authSecret,
   database: drizzleAdapter(db, { provider: "pg", schema }),
   emailAndPassword: {

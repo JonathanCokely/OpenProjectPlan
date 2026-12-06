@@ -14,7 +14,7 @@ export function SiteHeader() {
             Browse projects
           </Link>
           <Link href="/connect-ai" className="rounded-md px-3 py-2 text-[0.95rem] font-semibold text-white/85 hover:bg-white/10 hover:text-white">
-            Connect your AI
+            MCP
           </Link>
         </nav>
         <div className="ml-auto flex items-center">

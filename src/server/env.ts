@@ -4,15 +4,99 @@
 const isProduction = process.env.NODE_ENV === "production";
 const isBuildPhase = process.env.NEXT_PHASE === "phase-production-build";
 
-function resolveAppUrl(): string {
-  const raw =
-    process.env.BETTER_AUTH_URL ??
-    process.env.NEXT_PUBLIC_APP_URL ??
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : undefined) ??
-    "http://localhost:3000";
-  return raw.replace(/\/+$/, "");
+type EnvVars = Record<string, string | undefined>;
+
+const LOCAL_APP_URL = "http://localhost:3000";
+
+/** Variables that can set the app's public address, in order of precedence. */
+const APP_URL_VARIABLES = ["BETTER_AUTH_URL", "NEXT_PUBLIC_APP_URL"] as const;
+
+/**
+ * Checks that a configured app URL is only an origin (scheme and host), which is how this
+ * app is served. Better Auth treats a path in its base URL as the place its routes live, so
+ * a URL with a path (Neon Auth's `https://…neonauth….neon.tech/neondb/auth`, for example)
+ * moves every auth route off `/api/auth`, and sign-up, sign-in, and sessions all answer 404.
+ */
+export function checkAppUrl(value: string): { url: string } | { problem: string } {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return { problem: "is not a full URL; it should look like https://openprojectplan.vercel.app" };
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return { problem: "should start with https://" };
+  }
+  if (url.hostname.endsWith(".neon.tech")) {
+    return {
+      problem:
+        `points to Neon (${url.host}), not to this app. ` +
+        "The NEON_AUTH_* variables the Neon integration adds are for Neon Auth, which this app doesn't use",
+    };
+  }
+  if (url.username || url.password || url.search || url.hash || url.pathname.replace(/\/+$/, "")) {
+    return {
+      problem: `has more than the site's address (path "${url.pathname}"); it should be only ${url.origin}`,
+    };
+  }
+  return { url: url.origin };
+}
+
+/** The address Vercel gives this deployment (from its system environment variables). */
+function vercelAppUrl(vars: EnvVars): string | undefined {
+  let host: string | undefined;
+  if (vars.VERCEL_ENV === "production") host = vars.VERCEL_PROJECT_PRODUCTION_URL || vars.VERCEL_URL;
+  else if (vars.VERCEL_ENV === "preview") host = vars.VERCEL_BRANCH_URL || vars.VERCEL_URL;
+  return host ? `https://${host}` : undefined;
+}
+
+/**
+ * The app's public address: the base for Better Auth, links, and the MCP endpoint's OAuth
+ * resource id. BETTER_AUTH_URL wins, then NEXT_PUBLIC_APP_URL, then the address Vercel gives
+ * this deployment (the production domain, or a preview's own address), then localhost.
+ * A configured value that isn't a bare origin is reported and skipped rather than used,
+ * because it would take every auth route offline (see `checkAppUrl`).
+ */
+export function resolveAppUrl(
+  vars: EnvVars = process.env,
+  report: (message: string) => void = console.error,
+): string {
+  const problems: string[] = [];
+  let configured: string | undefined;
+  for (const name of APP_URL_VARIABLES) {
+    const value = vars[name]?.trim();
+    if (!value) continue;
+    const checked = checkAppUrl(value);
+    if ("url" in checked) {
+      configured = checked.url;
+      break;
+    }
+    problems.push(`${name} ${checked.problem}`);
+  }
+
+  const appUrl = configured ?? vercelAppUrl(vars) ?? LOCAL_APP_URL;
+  for (const problem of problems) {
+    report(
+      `[config] ${problem}. Ignoring it and using ${appUrl}. ` +
+        "Fix or remove it in your environment variables (on Vercel: Settings > Environment Variables).",
+    );
+  }
+  return appUrl;
+}
+
+/**
+ * Origins Better Auth accepts sign-in requests and redirects from. Better Auth trusts the app
+ * URL already; on Vercel the same deployment also answers at its own deployment address and
+ * its branch address, and signing in has to work from each of them.
+ */
+export function resolveTrustedOrigins(appUrl: string, vars: EnvVars = process.env): string[] {
+  const origins = new Set([appUrl]);
+  if (vars.VERCEL_ENV === "production" || vars.VERCEL_ENV === "preview") {
+    for (const host of [vars.VERCEL_PROJECT_PRODUCTION_URL, vars.VERCEL_BRANCH_URL, vars.VERCEL_URL]) {
+      if (host) origins.add(`https://${host}`);
+    }
+  }
+  return [...origins];
 }
 
 function resolveAuthSecret(): string | undefined {
@@ -50,6 +134,8 @@ function resolveS3Endpoint(): string | undefined {
   return r2Account ? `https://${r2Account}.r2.cloudflarestorage.com` : undefined;
 }
 
+const appUrl = resolveAppUrl();
+
 export const env = {
   isProduction,
   /** Postgres connection string (Neon in production). Unset = embedded PGlite. */
@@ -58,7 +144,10 @@ export const env = {
   pgliteDir: process.env.PGLITE_DIR ?? ".data/pglite",
   /** Run pending migrations when the server starts (always on for PGlite). */
   autoMigrate: process.env.AUTO_MIGRATE === "true",
-  appUrl: resolveAppUrl(),
+  /** Public address of the app, origin only (no trailing slash). */
+  appUrl,
+  /** Origins Better Auth accepts requests and redirects from: appUrl plus this deployment's Vercel addresses. */
+  trustedOrigins: resolveTrustedOrigins(appUrl),
   authSecret: resolveAuthSecret(),
   /** Vercel Cron sends this as a bearer token to /api/cron/* routes. */
   cronSecret: process.env.CRON_SECRET || undefined,
