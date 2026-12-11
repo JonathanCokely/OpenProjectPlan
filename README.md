@@ -18,6 +18,7 @@ instead of code:
 - **Organizations**: neighborhood associations, nonprofits, businesses, and city teams run projects together, with owner/admin/member roles, invitation links, default policies for new projects (visibility, AI-agent access), and their own lists.
 - **Codified project details**: categories, stages, neighborhoods, and extra detail fields (like council district or parcel number) are lists people can add to while creating or editing a project (owners can move a project to another neighborhood from its page). New names work right away on that project and join everyone's list once a site admin (or the organization's admins, for its own lists) approves them.
 - **Enterprise basics**: an activity log for every project and organization (CSV download), full JSON exports, project transfers, and a site admin console (`/admin`) for shared lists, organizations, people, site-wide activity, and translations.
+- **Share and embed**: every public project has a share page with its link and copy-paste code that puts a live project card on another website, like a neighborhood association's site, a news story, or a city page. The card shows the stage, support, and progress in English or Spanish, sizes itself to fit, and links back. Owners can limit it to certain websites or turn it off, and see which sites show it. Editors that support oEmbed (like WordPress) turn a pasted project link into the card, and there's a public JSON summary for sites that build their own display.
 
 > Branding, region, neighborhoods, and welcome greetings are configured in one place: `src/lib/site.ts`.
 
@@ -131,13 +132,17 @@ whether a person clicks a button or an AI agent calls a tool.
 src/
   app/[lang]/          pages and layouts, once per language (en, es); src/proxy.ts picks the language
   app/                 route handlers (/api/auth, /api/mcp, /api/cron, /api/export, /api/storage, /files), robots.txt
+  app/embed/, embed.js the embeddable project card, its click-through links, and the loader script
+  app/api/oembed/      oEmbed for project links; app/api/public/ holds the public JSON summary
   components/          UI (plan editor, diff view, forms, badges, brand components)
   lib/                 shared helpers; lib/sections.ts holds diff, merge, and patch logic; lib/site.ts holds site config
   lib/i18n/            interface languages: locales, the translator, and the Spanish catalog (messages/es.ts)
+  lib/embed.ts         embed options, allowed-website rules, and the copy-paste code
   server/
     domain/            the shared domain layer: projects, plan, proposals, support, roadmap, files, metrics,
                        organizations, lists (taxonomy), contacts, translations, accounts, exports, audit log
     translation/       the AI translator for plans (Claude Messages API with structured output)
+    embed/             the embedded card's HTML and styles (no React) and its security headers
     actions/           Server Actions: thin wrappers around the domain layer
     mcp/               MCP tools, prompts, and resources: thin wrappers around the domain layer
     storage/           private object storage (S3/R2, local disk, in-memory for tests)
@@ -163,6 +168,28 @@ the app's own sign-in and consent pages, receiving an access token bound to that
 - **MCP Inspector (manual testing)**: `npx @modelcontextprotocol/inspector`
 
 Visit `/connect-ai` in the running app for the full list of available tools, ready-made prompts, and safety guarantees.
+
+## Embed a project on another website
+
+Every public project has a **Share** page (`/p/<slug>/share`, or the Share button on the project) with its link and the code to show it on another site. Pick the style (full card or compact), the language, and the parts to show; the preview is the real card.
+
+The recommended code is a tag plus a small script that turns it into the card and keeps it sized to fit:
+
+```html
+<openprojectplan-project project="maple-street-pocket-park" lang="es" layout="compact">
+  <a href="https://<your-domain>/p/maple-street-pocket-park">Maple Street Pocket Park on OpenProjectPlan</a>
+</openprojectplan-project>
+<script src="https://<your-domain>/embed.js" async></script>
+```
+
+Attributes: `project` (a slug or a project link), `lang` (`en` or `es`; without it, the card follows the visitor's browser), `layout` (`card` or `compact`), and `hide` (comma-separated: `image`, `summary`, `stats`, `roadmap`, `actions`). The link inside the tag is what shows if the script can't run. Sites that don't allow scripts can paste the plain `<iframe>` code from the share page instead.
+
+- **The card** lives at `/embed/p/<slug>` (the same options as query parameters). It's plain HTML with no cookies or trackers, shows only what anyone can already see, and opens the project in a new tab.
+- **oEmbed**: project pages advertise `/api/oembed?url=<project link>`, so editors that support oEmbed show the card when someone pastes a project link.
+- **JSON**: `/api/public/projects/<slug>` returns the same public summary (title, stage, support, roadmap progress, and the embed code) for sites that build their own display. Add `?lang=es` (or send `Accept-Language`) for Spanish.
+- **Owner controls**, in Settings → Sharing and embeds: turn embedding off, or list the websites allowed to show the card (`example.org`, or `*.example.org` for its subdomains). Browsers enforce the list through the card's `Content-Security-Policy: frame-ancestors` header, and browsers on other sites can't read the JSON summary. The same page counts views and clicks by website for the last 30 days, recording only the website's name.
+
+Private projects and projects with embedding turned off never appear in a card, oEmbed, or the JSON summary, and projects closed to AI agents are hidden from AI crawlers there too.
 
 ## Deploy (Vercel + Neon + Cloudflare R2)
 
@@ -194,7 +221,7 @@ Plans themselves are translated by an AI agent (`src/server/domain/translations.
 
 ## What's next
 
-Milestone 1 covered the core loop; files and the expanded MCP connector came next, then languages, organizations, and the enterprise basics. Planned:
+Milestone 1 covered the core loop; files and the expanded MCP connector came next, then languages, organizations, the enterprise basics, and embeds. Planned:
 
 1. **Diagrams**: Excalidraw sketches and Mermaid flowcharts inside plan sections, and images from the project's files placed inside plan sections.
 2. **Charts in the app**: the metrics behind the MCP dashboard tools, drawn on the project page and the dashboard.

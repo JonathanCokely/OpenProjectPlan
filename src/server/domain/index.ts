@@ -23,3 +23,4 @@ export * from "./account";
 export * from "./exports";
 export * from "./admin";
 export { transferGuestActivity } from "./guests";
+export * from "./embeds";

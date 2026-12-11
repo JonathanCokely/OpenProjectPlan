@@ -58,3 +58,11 @@ export function detectAiAgent(userAgent: string | null | undefined): string | un
   const match = pattern.exec(userAgent);
   return match ? match[0] : undefined;
 }
+
+/** Crawlers, link previewers, and headless browsers: not counted as views of an embed. */
+const BOT_PATTERN = /bot\b|bot\/|crawl|spider|slurp|preview|facebookexternalhit|embedly|iframely|headlesschrome|lighthouse|curl\/|wget\/|python-requests|node-fetch|axios\//i;
+
+export function isLikelyBot(userAgent: string | null | undefined): boolean {
+  if (!userAgent) return true;
+  return Boolean(detectAiAgent(userAgent)) || BOT_PATTERN.test(userAgent);
+}

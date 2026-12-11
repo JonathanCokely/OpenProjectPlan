@@ -5,7 +5,7 @@
 // What counts as interface text:
 //   t("…"), tn(n, "…", "…"), rich("…"), and the same as methods (translator.t)
 //   done("…") in Server Actions, titleMetadata(params, "…") in pages, and msg("…") in src/lib/site.ts
-//   new DomainError(code, "…") messages and Zod validation messages in src/server
+//   new DomainError(code, "…") messages and Zod validation messages in src/server and src/lib
 //   values of *_LABELS and *_HINTS objects, and file-type `label`s in src/lib/files.ts
 // Both branches of `cond ? "a" : "b"` (and `x ?? "a"`) are collected.
 
@@ -16,7 +16,7 @@ import ts from "typescript";
 export type MessageKey = { text: string; file: string; line: number };
 
 const TRANSLATOR_CALLS: Record<string, number[]> = { t: [0], tn: [1, 2], rich: [0], done: [0], titleMetadata: [1], msg: [0] };
-const ZOD_MESSAGE_METHODS = new Set(["min", "max", "email", "url", "refine", "regex", "length", "int", "positive", "nonnegative", "gte", "lte", "gt", "lt", "nonempty"]);
+const ZOD_MESSAGE_METHODS = new Set(["min", "max", "email", "url", "refine", "regex", "length", "int", "positive", "nonnegative", "gte", "lte", "gt", "lt", "nonempty", "addIssue"]);
 
 function walkFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -67,7 +67,8 @@ export function collectMessageKeys(srcDir: string): MessageKey[] {
       true,
       file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
     );
-    const inServer = relative.includes(`src${path.sep}server${path.sep}`);
+    // Zod validation messages are shown to people (through DomainError), so they count too.
+    const hasSchemas = relative.includes(`src${path.sep}server${path.sep}`) || relative.includes(`src${path.sep}lib${path.sep}`);
     const isFileTypes = relative.endsWith(path.join("lib", "files.ts"));
     const add = (literal: ts.StringLiteralLike) => {
       const { line } = source.getLineAndCharacterOfPosition(literal.getStart(source));
@@ -83,7 +84,7 @@ export function collectMessageKeys(srcDir: string): MessageKey[] {
             if (arg) literalStrings(arg).forEach(add);
           }
         }
-        if (inServer && name && ZOD_MESSAGE_METHODS.has(name) && ts.isPropertyAccessExpression(node.expression)) {
+        if (hasSchemas && name && ZOD_MESSAGE_METHODS.has(name) && ts.isPropertyAccessExpression(node.expression)) {
           for (const arg of node.arguments) {
             for (const literal of literalStrings(arg)) if (looksLikeSentence(literal.text)) add(literal);
             if (ts.isObjectLiteralExpression(arg)) {

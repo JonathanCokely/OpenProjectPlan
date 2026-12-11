@@ -19,14 +19,14 @@ function projectInput(formData: FormData, { update }: { update: boolean }) {
   if (details) fields.details = details;
   for (const key of Object.keys(fields)) if (key.startsWith("detail.")) delete fields[key];
   // Checkboxes are only sent when checked; the form marks which ones it showed.
-  for (const box of ["autoTranslate", "contactEnabled"]) {
+  for (const box of ["autoTranslate", "contactEnabled", "embedEnabled"]) {
     if (formData.has(`${box}__present`)) fields[box] = formData.get(box) === "on";
     delete fields[`${box}__present`];
   }
   if (update) {
     // Optional text fields that were cleared should be cleared in the database too.
-    for (const key of ["neighborhood", "city", "address", "fundingGoal", "contactPrompt"]) {
-      if (formData.has(key) && !(key in fields)) fields[key] = key === "contactPrompt" ? "" : undefined;
+    for (const key of ["neighborhood", "city", "address", "fundingGoal", "contactPrompt", "embedDomains"]) {
+      if (formData.has(key) && !(key in fields)) fields[key] = key === "contactPrompt" || key === "embedDomains" ? "" : undefined;
     }
   }
   return fields;

@@ -54,8 +54,9 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Everything except APIs, file downloads, OAuth discovery, Next.js internals, and
-    // files with an extension (icons, the web manifest, robots.txt, embed scripts).
-    "/((?!api/|_next/|files/|\\.well-known/|.*\\.[^/]+$).*)",
+    // Everything except APIs, file downloads, embedded cards (they pick their own
+    // language), OAuth discovery, Next.js internals, and files with an extension
+    // (icons, the web manifest, robots.txt, fonts, the embed loader).
+    "/((?!api/|_next/|files/|embed/|\\.well-known/|.*\\.[^/]+$).*)",
   ],
 };

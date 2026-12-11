@@ -6,6 +6,7 @@ import {
   PROJECT_VISIBILITIES,
   TASK_STATUSES,
 } from "@/lib/constants";
+import { embedDomainsInput } from "@/lib/embed";
 import { LOCALES } from "@/lib/i18n/locales";
 import { FILE_ACCESS_LEVELS, FILE_CATEGORIES } from "@/lib/files";
 
@@ -69,6 +70,10 @@ const projectFieldShapes = {
   autoTranslate: checkbox,
   contactEnabled: checkbox,
   contactPrompt: z.string().trim().max(500),
+  /** Whether other websites may show the (public) project in an embedded card. */
+  embedEnabled: checkbox,
+  /** Sites allowed to embed it, one per line; empty means any site. */
+  embedDomains: embedDomainsInput,
 };
 
 export const createProjectInput = z.object({
@@ -83,6 +88,8 @@ export const createProjectInput = z.object({
   autoTranslate: checkbox.optional(),
   contactEnabled: checkbox.optional(),
   contactPrompt: projectFieldShapes.contactPrompt.optional(),
+  embedEnabled: checkbox.optional(),
+  embedDomains: embedDomainsInput.optional(),
   /** Start the project under an organization the person belongs to. */
   organizationId: optionalText(64),
 });

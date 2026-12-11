@@ -27,6 +27,7 @@ async function SettingsHeader({ params }: { params: LayoutProps<"/[lang]/p/[slug
   const items = [
     { href: base, label: t("Details"), exact: true },
     { href: `${base}/access`, label: t("Access and languages") },
+    { href: `${base}/sharing`, label: t("Sharing and embeds") },
     { href: `${base}/team`, label: t("Team") },
     { href: `${base}/activity`, label: t("Activity") },
     ...(permissions.canAdminister ? [{ href: `${base}/advanced`, label: t("Export, move, or delete") }] : []),

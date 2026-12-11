@@ -400,3 +400,76 @@ export function DangerDeleteForm({ action, name, buttonLabel, warning }: { actio
     </form>
   );
 }
+
+/** Whether other websites may show the project's card, and which ones. */
+export function EmbedSettingsForm({
+  action,
+  enabled,
+  domains,
+  canAdminister,
+}: {
+  action: FormAction;
+  enabled: boolean;
+  domains: string[];
+  canAdminister: boolean;
+}) {
+  const { t } = useT();
+  const id = useId();
+  const [result, formAction, pending] = useActionState(action, null);
+  const [on, setOn] = useState(enabled);
+  if (!canAdminister) {
+    return (
+      <p className="text-[0.95rem] text-muted-foreground">
+        {enabled
+          ? domains.length
+            ? t("Other websites can show this project: {sites}.", { sites: domains.join(", ") })
+            : t("Any website can show this project.")
+          : t("Embedding on other websites is off.")}{" "}
+        {t("Only the project's owner (or its organization's admins) can change these.")}
+      </p>
+    );
+  }
+  return (
+    <form action={formAction} className="flex flex-col gap-4">
+      <input type="hidden" name="embedEnabled__present" value="1" />
+      <label className="flex items-start gap-3">
+        <input
+          type="checkbox"
+          name="embedEnabled"
+          checked={on}
+          onChange={(event) => setOn(event.target.checked)}
+          className="mt-1 size-5 shrink-0 accent-primary"
+        />
+        <span>
+          <span className="font-bold">{t("Let other websites show this project")}</span>
+          <span className="block text-sm text-muted-foreground">
+            {t("A card with the stage, support, and progress that links back here. Only public projects can be shown, and only what anyone can see.")}
+          </span>
+        </span>
+      </label>
+      <Field
+        label={t("Only on these websites (optional)")}
+        htmlFor={`${id}-domains`}
+        hint={t("One per line, like example.org or *.example.org for all its subdomains. Leave empty to allow any website.")}
+      >
+        <Textarea
+          id={`${id}-domains`}
+          name="embedDomains"
+          defaultValue={domains.join("\n")}
+          disabled={!on}
+          className="min-h-24 font-mono text-sm"
+          placeholder={"northeastnews.example\n*.kcneighbors.example"}
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+      </Field>
+      {!on ? <input type="hidden" name="embedDomains" value={domains.join("\n")} /> : null}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <Button type="submit" disabled={pending} className="w-full sm:w-auto">
+          {pending ? t("Saving…") : t("Save")}
+        </Button>
+        <FormMessage result={result} />
+      </div>
+    </form>
+  );
+}
