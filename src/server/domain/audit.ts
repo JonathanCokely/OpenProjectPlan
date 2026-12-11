@@ -17,6 +17,7 @@ export const AUDIT_ACTIONS = [
   "project.updated",
   "project.visibility_changed",
   "project.agent_access_changed",
+  "project.embed_changed",
   "project.transferred",
   "project.deleted",
   "project.exported",

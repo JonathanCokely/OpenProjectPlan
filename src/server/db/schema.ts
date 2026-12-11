@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   doublePrecision,
   index,
   integer,
@@ -138,6 +139,10 @@ export const projects = pgTable(
     contactPrompt: text("contact_prompt").notNull().default(""),
     /** Values for detail fields (taxonomy terms of kind `detail`), keyed by the field's key. */
     details: jsonb("details").$type<Record<string, string>>().notNull().default({}),
+    /** Whether other websites may show this (public) project in an embedded card. */
+    embedEnabled: boolean("embed_enabled").notNull().default(true),
+    /** Sites allowed to embed it ("example.org", "*.example.org"). Empty: any site. */
+    embedDomains: jsonb("embed_domains").$type<string[]>().notNull().default([]),
     proposalSeq: integer("proposal_seq").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -566,4 +571,23 @@ export const contentTranslations = pgTable(
     uniqueIndex("content_translations_project_locale_idx").on(t.projectId, t.locale),
     index("content_translations_status_idx").on(t.status, t.requestedAt),
   ],
+);
+
+/**
+ * How often a project's embedded card was shown, and clicked through, on each site, per
+ * day. Only the site's host name is kept (from the Referer), never anything about viewers.
+ */
+export const embedStats = pgTable(
+  "embed_stats",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    /** The embedding site's host, or "" when the browser didn't say. */
+    host: text("host").notNull().default(""),
+    views: integer("views").notNull().default(0),
+    clicks: integer("clicks").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.day, t.host] })],
 );

@@ -203,6 +203,8 @@ export async function createProject(ctx: Ctx, rawInput: CreateProjectInput | Rec
         autoTranslate: input.autoTranslate ?? true,
         contactEnabled: input.contactEnabled ?? true,
         contactPrompt: input.contactPrompt ?? "",
+        embedEnabled: input.embedEnabled ?? true,
+        embedDomains: input.embedDomains ?? [],
         details: codified.details ?? {},
       })
       .returning();
@@ -248,6 +250,10 @@ export async function updateProject(
   if (input.visibility && input.visibility !== project.visibility) requirePermission("administer", ctx.actor, access);
   if (input.agentAccess && input.agentAccess !== project.agentAccess) requirePermission("administer", ctx.actor, access);
   if (input.autoTranslate !== undefined && input.autoTranslate !== project.autoTranslate) requirePermission("administer", ctx.actor, access);
+  const embedChanged =
+    (input.embedEnabled !== undefined && input.embedEnabled !== project.embedEnabled) ||
+    (input.embedDomains !== undefined && JSON.stringify(input.embedDomains) !== JSON.stringify(project.embedDomains ?? []));
+  if (embedChanged) requirePermission("administer", ctx.actor, access);
   // A cleared neighborhood arrives as a present-but-empty field.
   const codified = await resolveCodifiedFields(
     ctx,
@@ -273,6 +279,8 @@ export async function updateProject(
       ...(input.autoTranslate !== undefined && administers && { autoTranslate: input.autoTranslate }),
       ...(input.contactEnabled !== undefined && { contactEnabled: input.contactEnabled }),
       ...(input.contactPrompt !== undefined && { contactPrompt: input.contactPrompt }),
+      ...(input.embedEnabled !== undefined && administers && { embedEnabled: input.embedEnabled }),
+      ...(input.embedDomains !== undefined && administers && { embedDomains: input.embedDomains }),
     })
     .where(eq(projects.id, project.id))
     .returning();
@@ -287,6 +295,9 @@ export async function updateProject(
   }
   if (updated.agentAccess !== project.agentAccess) {
     await audit(ctx, { action: "project.agent_access_changed", ...base, metadata: { from: project.agentAccess, to: updated.agentAccess } });
+  }
+  if (updated.embedEnabled !== project.embedEnabled || JSON.stringify(updated.embedDomains) !== JSON.stringify(project.embedDomains)) {
+    await audit(ctx, { action: "project.embed_changed", ...base, metadata: { enabled: updated.embedEnabled, domains: updated.embedDomains } });
   }
   const textChanged = changed.some((field) => field === "title" || field === "summary" || field === "language") || updated.contactPrompt !== project.contactPrompt;
   if (textChanged || (updated.autoTranslate && !project.autoTranslate)) {

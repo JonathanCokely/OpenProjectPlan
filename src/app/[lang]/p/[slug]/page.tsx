@@ -332,7 +332,8 @@ async function Overview({ params, searchParams }: Pick<PageProps<"/[lang]/p/[slu
                 <p className="text-sm text-muted-foreground">{t("Share your contact information with the organizers.")}</p>
               </CardHeader>
               <CardContent>
-                <details className="group">
+                {/* Opened when people arrive from "Get involved" on an embedded card. */}
+                <details className="group" open={query.involved === "1"}>
                   <summary className={buttonClass({ variant: "outline", className: "w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden group-open:hidden" })}>
                     {t("Share my contact info")}
                   </summary>

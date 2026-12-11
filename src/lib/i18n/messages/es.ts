@@ -366,6 +366,7 @@ export const es: Messages = {
 
   // Pages: p/[slug]
   "All projects": "Todos los proyectos",
+  "Share": "Compartir",
   "Propose a change": "Proponer un cambio",
   "Your project is live. The plan starts from a template.": "Su proyecto ya está publicado. El plan comienza con una plantilla.",
   "Use <b>Edit plan</b> to fill it in, then share this page.": "Use <b>Editar el plan</b> para completarlo y luego comparta esta página.",
@@ -531,14 +532,50 @@ export const es: Messages = {
   "This removes the plan, its history, proposals, discussion, pledges, roadmap, files, and contacts for good. Download a copy first if you might need it.": "Esto elimina para siempre el plan, su historial, las propuestas, la conversación, los compromisos, la hoja de ruta, los archivos y los contactos. Descargue primero una copia si la puede necesitar.",
 
   // Pages: p/[slug]/settings
+  "Sharing and embeds": "Compartir e insertar",
   "Team": "Equipo",
   "Project settings": "Configuración del proyecto",
   "These appear at the top of the project page and in search.": "Estos datos aparecen en la parte de arriba de la página del proyecto y en las búsquedas.",
+
+  // Pages: p/[slug]/settings/sharing
+  "Showing the project on other websites": "Mostrar el proyecto en otros sitios web",
+  "Neighborhood groups, partners, and news sites can add a card for this project to their pages.": "Los grupos vecinales, los aliados y los sitios de noticias pueden agregar una tarjeta de este proyecto a sus páginas.",
+  "Get the code": "Obtener el código",
+  "This project is private, so it can't be shown on other websites until it's public.": "Este proyecto es privado, así que no se puede mostrar en otros sitios web hasta que sea público.",
+  "Where it's been seen": "Dónde se ha visto",
+  "Views and click-throughs of the card in the last 30 days, by website. Only the website's name is recorded, nothing about visitors.": "Vistas y clics de la tarjeta en los últimos 30 días, por sitio web. Solo se guarda el nombre del sitio, nada sobre los visitantes.",
+  "No one has seen the card on another site yet.": "Todavía nadie ha visto la tarjeta en otro sitio.",
+  "{count} view": "{count} vista",
+  "{count} views": "{count} vistas",
+  "{count} click-through": "{count} clic",
+  "{count} click-throughs": "{count} clics",
+  "Website": "Sitio web",
+  "Views": "Vistas",
+  "Click-throughs": "Clics",
+  "Last seen": "Visto por última vez",
+  "Unknown website": "Sitio web desconocido",
 
   // Pages: p/[slug]/settings/team
   "Maintainers edit the plan, review proposals and files, and run the roadmap. Contributors can see the project even when it's private and suggest changes.": "Los responsables editan el plan, revisan propuestas y archivos y llevan la hoja de ruta. Los colaboradores pueden ver el proyecto aunque sea privado y sugerir cambios.",
   "The organization's owners and admins manage this project too.": "Los propietarios y administradores de la organización también gestionan este proyecto.",
   "Make a link and send it however you like: email, text, or a flyer. Whoever opens it signs in or creates an account, then joins the team.": "Cree un enlace y envíelo como prefiera: por correo electrónico, mensaje de texto o en un volante. Quien lo abra inicia sesión o crea una cuenta, y luego se une al equipo.",
+
+  // Pages: p/[slug]/share
+  "This project is private, so only its team can open the link.": "Este proyecto es privado, así que solo su equipo puede abrir el enlace.",
+  "When you're ready to share it more widely, make it public in <link>project settings</link>.": "Cuando esté listo para compartirlo con más gente, hágalo público en la <link>configuración del proyecto</link>.",
+  "Share the project": "Compartir el proyecto",
+  "Send the link to neighbors, officials, and funders. It opens in each person's language, with the Spanish or English version one tap away.": "Envíe el enlace a vecinos, funcionarios y financiadores. Se abre en el idioma de cada persona, con la versión en español o en inglés a un toque de distancia.",
+  "Show it on your website": "Muéstrelo en su sitio web",
+  "Add a card that stays up to date on your organization's website, a newsletter page, or a blog. It shows the stage, support, and progress, and links back here.": "Agregue una tarjeta siempre al día al sitio web de su organización, a la página de un boletín o a un blog. Muestra la etapa, el apoyo y el avance, y enlaza de vuelta aquí.",
+  "Many site builders (WordPress, Ghost, Discourse, and others) also show the card when you paste the project's link on its own line.": "Muchos creadores de sitios (WordPress, Ghost, Discourse y otros) también muestran la tarjeta cuando se pega el enlace del proyecto en una línea aparte.",
+  "The owners allow it only on: {sites}.": "Los propietarios solo lo permiten en: {sites}.",
+  "Developers can also read the same information as <link>JSON</link>.": "Los desarrolladores también pueden leer la misma información en <link>JSON</link>.",
+  "The project's owners turned off embedding on other websites.": "Los propietarios del proyecto desactivaron la inserción en otros sitios web.",
+  "The card was seen {count} time": "La tarjeta se vio {count} vez",
+  "The card was seen {count} times": "La tarjeta se vio {count} veces",
+  "on {count} site in the last 30 days.": "en {count} sitio en los últimos 30 días.",
+  "on {count} sites in the last 30 days.": "en {count} sitios en los últimos 30 días.",
+  "Sharing settings": "Configuración para compartir",
 
   // Pages: projects/new
   "Start a community project": "Iniciar un proyecto comunitario",
@@ -552,6 +589,10 @@ export const es: Messages = {
   "Create account": "Crear cuenta",
   "Create your free account": "Cree su cuenta gratuita",
   "Start a project, or help improve one in your neighborhood. Anything you did as a guest comes with you.": "Inicie un proyecto o ayude a mejorar uno en su vecindario. Todo lo que hizo como invitado se queda con usted.",
+
+  // Pages: embed/p/[slug]/route.ts
+  "This project's owners turned off embedding.": "Los propietarios de este proyecto desactivaron la inserción.",
+  "This project isn't available.": "Este proyecto no está disponible.",
 
   // Components: account-forms
   "Name": "Nombre",
@@ -588,6 +629,9 @@ export const es: Messages = {
   "{actor} made the project private": "{actor} hizo privado el proyecto",
   "{actor} made the project public": "{actor} hizo público el proyecto",
   "{actor} changed AI-agent access to “{level}”": "{actor} cambió el acceso de agentes de IA a “{level}”",
+  "{actor} turned off embedding on other websites": "{actor} desactivó la inserción en otros sitios web",
+  "{actor} allowed embedding on {sites}": "{actor} permitió la inserción en {sites}",
+  "{actor} allowed embedding on any website": "{actor} permitió la inserción en cualquier sitio web",
   "{actor} moved the project into an organization": "{actor} pasó el proyecto a una organización",
   "{actor} took the project out of its organization": "{actor} sacó el proyecto de su organización",
   "{actor} handed the project to {target}": "{actor} le pasó el proyecto a {target}",
@@ -712,7 +756,6 @@ export const es: Messages = {
   "Upload file": "Subir el archivo",
   "Upload {count} files": "Subir {count} archivos",
   "A maintainer reviews files from neighbors before they're shared.": "Un responsable revisa los archivos de los vecinos antes de compartirlos.",
-  "Share": "Compartir",
   "Share on the project": "Compartir en el proyecto",
   "Decline “{title}”? It will be deleted.": "¿Rechazar “{title}”? Se eliminará.",
   "Decline": "Rechazar",
@@ -964,13 +1007,44 @@ export const es: Messages = {
   "Moving…": "Traspasando…",
   "Type “{name}” to confirm": "Escriba “{name}” para confirmar",
   "Deleting…": "Eliminando…",
+  "Other websites can show this project: {sites}.": "Otros sitios web pueden mostrar este proyecto: {sites}.",
+  "Any website can show this project.": "Cualquier sitio web puede mostrar este proyecto.",
+  "Embedding on other websites is off.": "La inserción en otros sitios web está desactivada.",
+  "Let other websites show this project": "Permitir que otros sitios web muestren este proyecto",
+  "A card with the stage, support, and progress that links back here. Only public projects can be shown, and only what anyone can see.": "Una tarjeta con la etapa, el apoyo y el avance, que enlaza de vuelta aquí. Solo se pueden mostrar los proyectos públicos, y solo lo que cualquier persona puede ver.",
+  "Only on these websites (optional)": "Solo en estos sitios web (opcional)",
+  "One per line, like example.org or *.example.org for all its subdomains. Leave empty to allow any website.": "Uno por línea, como ejemplo.org o *.ejemplo.org para todos sus subdominios. Déjelo en blanco para permitir cualquier sitio web.",
+
+  // Components: share-panel
+  "Project link": "Enlace del proyecto",
+  "Copy link": "Copiar el enlace",
+  "Share…": "Compartir…",
+  "Picture": "Imagen",
+  "Summary": "Resumen",
+  "Support and pledges": "Apoyo y compromisos",
+  "Roadmap progress": "Avance de la hoja de ruta",
+  "Buttons": "Botones",
+  "Style": "Estilo",
+  "Full card": "Tarjeta completa",
+  "Compact strip": "Franja compacta",
+  "Language": "Idioma",
+  "Each visitor's own language": "El idioma de cada visitante",
+  "Show": "Mostrar",
+  "Code to paste": "Código para pegar",
+  "Script (resizes itself)": "Script (ajusta su tamaño)",
+  "Iframe only": "Solo iframe",
+  "Embed code": "Código para insertar",
+  "Copy code": "Copiar el código",
+  "Paste it where the card should appear. It loads after the page, so it won't slow the site down.": "Péguelo donde debe aparecer la tarjeta. Se carga después de la página, así que no hace más lento el sitio.",
+  "For site builders that don't allow scripts. Set the height to fit your layout.": "Para creadores de sitios que no permiten scripts. Ajuste la altura a su diseño.",
+  "Preview": "Vista previa",
+  "Preview of the embedded card": "Vista previa de la tarjeta insertada",
 
   // Components: sign-out-button
   "Signing out…": "Cerrando sesión…",
 
   // Components: site-header
   "Made for the {region} of {city}: {neighborhoods}.": "Hecho para el {region} de {city}: {neighborhoods}.",
-  "Language": "Idioma",
   "Footer": "Pie de página",
 
   // Components: support-bar
@@ -1084,6 +1158,10 @@ export const es: Messages = {
   "Get updates": "Recibir novedades",
   "Something else": "Otra cosa",
 
+  // Labels: embed.ts
+  "Use website addresses like example.org, one per line.": "Use direcciones de sitios web como ejemplo.org, una por línea.",
+  "List up to 20 websites.": "Escriba hasta 20 sitios web.",
+
   // Labels: files.ts
   "Rendering or drawing": "Render o dibujo",
   "Photo": "Foto",
@@ -1147,6 +1225,7 @@ export const es: Messages = {
   "That's a lot of messages at once. Please wait an hour and try again.": "Son muchos mensajes a la vez. Espere una hora e inténtelo de nuevo.",
   "The organizers already have your information. They'll be in touch.": "Los organizadores ya tienen sus datos. Se comunicarán con usted.",
   "That message was deleted.": "Ese mensaje se eliminó.",
+  "Project not found.": "No se encontró el proyecto.",
   "Comment not found.": "No se encontró el comentario.",
   "Pledges are made by people, not agents.": "Los compromisos los hacen las personas, no los agentes.",
   "Only the organization's admins can do that.": "Solo los administradores de la organización pueden hacer eso.",
@@ -1192,7 +1271,6 @@ export const es: Messages = {
   "That revision belongs to another plan.": "Esa versión pertenece a otro plan.",
   "Someone else edited the same sections while you were working. Reload the plan and reapply your changes.": "Otra persona editó las mismas secciones mientras usted trabajaba. Vuelva a cargar el plan y aplique sus cambios de nuevo.",
   "There are no changes to save.": "No hay cambios que guardar.",
-  "Project not found.": "No se encontró el proyecto.",
   "You're not a member of that organization.": "Usted no es miembro de esa organización.",
   "Only this organization's admins can start projects for it.": "Solo los administradores de esta organización pueden iniciar proyectos para ella.",
   "Create a free account to start a project.": "Cree una cuenta gratuita para iniciar un proyecto.",
@@ -1248,6 +1326,12 @@ export const es: Messages = {
   "Type the project's name exactly to delete it.": "Escriba el nombre del proyecto exactamente para eliminarlo.",
   "Automatic translation is off for this project.": "La traducción automática está desactivada para este proyecto.",
   "Translation isn't set up on this site yet (ANTHROPIC_API_KEY).": "La traducción todavía no está configurada en este sitio (ANTHROPIC_API_KEY).",
+  "Next: {milestone}, by {date}": "Siguiente: {milestone}, para el {date}",
+  "Next: {milestone}": "Siguiente: {milestone}",
+  "See the project": "Ver el proyecto",
+  "Read the plan": "Leer el plan",
+  "{title} on {site}": "{title} en {site}",
+  "Planned in the open on <link>{site}</link>": "Planificado a la vista de todos en <link>{site}</link>",
 
   // Messages after actions
   "Email address changed.": "Se cambió el correo electrónico.",

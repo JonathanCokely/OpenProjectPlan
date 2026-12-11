@@ -1,9 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { PROPOSAL_STATUSES } from "@/lib/constants";
-import { LOCALE_NAMES, LOCALES, type Locale } from "@/lib/i18n/locales";
+import { embedSnippets } from "@/lib/embed";
 import { FILE_CATEGORY_LABELS, type FileCategory } from "@/lib/files";
 import { formatCents } from "@/lib/format";
+import { LOCALE_NAMES, LOCALES, type Locale } from "@/lib/i18n/locales";
+import { env } from "@/server/env";
 import {
   addComment,
   createProposal,
@@ -144,6 +146,14 @@ export function registerProjectTools(server: McpServer, ctx: Ctx) {
           ledBy: o.ownerName,
           yourRole: o.role,
           url: projectUrl(o.project.slug),
+          share:
+            o.project.visibility === "public" && o.project.embedEnabled
+              ? {
+                  // For websites and newsletters: a card that stays up to date.
+                  embed: embedSnippets(env.appUrl, { slug: o.project.slug, title: tr("title", o.project.title) }, { lang: language ?? null }),
+                  ...(o.project.embedDomains?.length ? { embedOnlyOn: o.project.embedDomains } : {}),
+                }
+              : { embed: null, why: o.project.visibility === "public" ? "The owners turned off embedding." : "Private projects can't be embedded." },
           support: {
             supporters: o.support.votes,
             pledged: formatCents(o.support.pledgedCents),

@@ -1,5 +1,5 @@
 import { and, count, eq } from "drizzle-orm";
-import { ArrowLeft, GitPullRequestArrow, Pencil } from "lucide-react";
+import { ArrowLeft, GitPullRequestArrow, Pencil, Share2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/card";
 import { isLocale, LOCALES } from "@/lib/i18n/locales";
 import { projectFiles, proposals } from "@/server/db/schema";
 import { countNewContacts, getLocalizer, getProjectPermissions, getTaxonomy, resolveTerm } from "@/server/domain";
+import { env } from "@/server/env";
 import { getLocale, getT } from "@/server/i18n";
 import { getProjectLocalizer } from "@/server/project-view";
 import { getCtx, loadOrNotFound } from "@/server/session";
@@ -27,8 +28,18 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]/p/[slug]
       title,
       description,
       openGraph: { title, description },
-      // Each language's version of the page, for search engines.
-      alternates: { languages: Object.fromEntries(LOCALES.map((locale) => [locale, `/${locale}/p/${project.slug}`])) },
+      alternates: {
+        // Each language's version of the page, for search engines.
+        languages: Object.fromEntries(LOCALES.map((locale) => [locale, `/${locale}/p/${project.slug}`])),
+        // oEmbed discovery: tools like WordPress turn a pasted link into the project card.
+        ...(project.visibility === "public" && project.embedEnabled
+          ? {
+              types: {
+                "application/json+oembed": `${env.appUrl}/api/oembed?format=json&url=${encodeURIComponent(`${env.appUrl}${lang === "es" ? "/es" : ""}/p/${project.slug}`)}`,
+              },
+            }
+          : {}),
+      },
       // Owners who turned AI agents away also ask AI crawlers not to use the page.
       ...(project.agentAccess === "none" ? { robots: "noai, noimageai" } : {}),
     };
@@ -97,13 +108,16 @@ async function ProjectHeader({ params }: { params: LayoutProps<"/[lang]/p/[slug]
             </h1>
             <ProjectPlace neighborhood={neighborhood} city={project.city} address={project.address} size="md" className="mt-3" />
           </div>
-          <div className="flex shrink-0 sm:pb-1">
+          <div className="flex shrink-0 gap-2 sm:pb-1">
+            <Link href={`/p/${slug}/share`} className={buttonClass({ variant: "outline", className: "shrink-0" })}>
+              <Share2 aria-hidden /> {t("Share")}
+            </Link>
             {permissions.canEditPlan ? (
-              <Link href={`/p/${slug}/edit`} className={buttonClass({ className: "w-full sm:w-auto" })}>
+              <Link href={`/p/${slug}/edit`} className={buttonClass({ className: "flex-1 sm:flex-none" })}>
                 <Pencil aria-hidden /> {t("Edit plan")}
               </Link>
             ) : (
-              <Link href={`/p/${slug}/propose`} className={buttonClass({ className: "w-full sm:w-auto" })}>
+              <Link href={`/p/${slug}/propose`} className={buttonClass({ className: "flex-1 sm:flex-none" })}>
                 <GitPullRequestArrow aria-hidden /> {t("Propose a change")}
               </Link>
             )}

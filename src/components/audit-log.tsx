@@ -43,6 +43,13 @@ export function describeAuditEvent(t: Translator["t"], event: AuditEvent): strin
       return str(m.to) === "private" ? t("{actor} made the project private", vars) : t("{actor} made the project public", vars);
     case "project.agent_access_changed":
       return t("{actor} changed AI-agent access to “{level}”", { ...vars, level: t(AGENT_ACCESS_LABELS[str(m.to) as AgentAccess] ?? str(m.to)) });
+    case "project.embed_changed": {
+      const domains = Array.isArray(m.domains) ? (m.domains as string[]) : [];
+      if (!m.enabled) return t("{actor} turned off embedding on other websites", vars);
+      return domains.length
+        ? t("{actor} allowed embedding on {sites}", { ...vars, sites: domains.join(", ") })
+        : t("{actor} allowed embedding on any website", vars);
+    }
     case "project.transferred":
       return str(m.to) === "organization"
         ? t("{actor} moved the project into an organization", vars)
