@@ -55,7 +55,7 @@ Sign in with either sample account using password `sample-password-123`:
 - `organizer@example.com` (project owner, and owner of the sample organization)
 - `neighbor@example.com` (community contributor, and a member of the organization)
 
-To try the site admin console at `/admin`, add `SITE_ADMIN_EMAILS=organizer@example.com` to `.env.local`. With `ANTHROPIC_API_KEY` set, the seed also translates the sample projects into Spanish.
+To try the site admin console at `/admin`, add `SITE_ADMIN_EMAILS=organizer@example.com` to `.env.local`. With `GEMINI_API_KEY` set, the seed also translates the sample projects into Spanish.
 
 Re-running `npm run seed` is safe and adds sample files if they are missing.
 
@@ -86,9 +86,9 @@ All environment variables are optional in local development. See `.env.example` 
 | `PROJECT_STORAGE_QUOTA_MB` | No | Max total storage per project in MB (default: `500`). |
 | `CRON_SECRET` | Recommended | Bearer token for the daily jobs in `vercel.json`: `/api/cron/cleanup-uploads` (unfinished uploads) and `/api/cron/translations` (finishes translations cut short). Generate with `openssl rand -hex 32`. |
 | `SITE_ADMIN_EMAILS` | Recommended | Comma-separated sign-in emails of site admins, who get `/admin` and approve new categories, stages, neighborhoods, and detail fields. |
-| `ANTHROPIC_API_KEY` | For translation | Turns on the AI translation of plans (English ⇄ Spanish). Without it, plans are shown as written. |
-| `TRANSLATION_MODEL` | No | Claude model for translation (default: `claude-sonnet-5-5`). |
-| `TRANSLATION_EFFORT` | No | Effort for translation: `low` (default), `medium`, or `high`. |
+| `GEMINI_API_KEY` | For translation | Turns on the AI translation of plans (English ⇄ Spanish). Without it, plans are shown as written. |
+| `TRANSLATION_MODEL` | No | Gemini model for translation (default: `gemini-3.8-flash`). |
+| `TRANSLATION_EFFORT` | No | Thinking effort for translation: `low` (default), `medium`, or `high`. |
 
 ## Scripts
 
@@ -141,7 +141,7 @@ src/
   server/
     domain/            the shared domain layer: projects, plan, proposals, support, roadmap, files, metrics,
                        organizations, lists (taxonomy), contacts, translations, accounts, exports, audit log
-    translation/       the AI translator for plans (Claude Messages API with structured output)
+    translation/       the AI translator for plans (Gemini API with structured output)
     embed/             the embedded card's HTML and styles (no React) and its security headers
     actions/           Server Actions: thin wrappers around the domain layer
     mcp/               MCP tools, prompts, and resources: thin wrappers around the domain layer
@@ -206,7 +206,7 @@ Private projects and projects with embedding turned off never appear in a card, 
    - `R2_ACCOUNT_ID`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
    - `CRON_SECRET` (`openssl rand -hex 32`)
    - `SITE_ADMIN_EMAILS` (your own sign-in email, at least)
-   - `ANTHROPIC_API_KEY` (optional, for Spanish/English translations of plans)
+   - `GEMINI_API_KEY` (optional, for Spanish/English translations of plans)
 5. **Deploy**: Every production build applies pending migrations in `drizzle/` before the new code goes live (`scripts/migrate.ts`, through `npm run build`). A new database gets its tables on the first deploy, and later schema changes ship with the commit that adds them. If a migration fails, the build stops and Vercel keeps serving the last successful deployment. Vercel's free Hobby plan is for non-commercial use; move to Pro once running commercially.
 
 Preview deployments skip migrations, because they share the production database unless Neon gives each preview its own branch. If you turn that on, set `MIGRATE_ON_BUILD=true` for the Preview environment (along with `BETTER_AUTH_SECRET`, which previews also need). To migrate by hand, run `DATABASE_URL="<neon url>" npm run db:migrate`.

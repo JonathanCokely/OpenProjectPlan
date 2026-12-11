@@ -70,7 +70,7 @@ async function Overview() {
                 pending: number(overview.translations.pending ?? 0),
                 failed: number(overview.translations.failed ?? 0),
               })
-            : t("Off: add ANTHROPIC_API_KEY to the site's settings to translate projects automatically.")}{" "}
+            : t("Off: add GEMINI_API_KEY to the site's settings to translate projects automatically.")}{" "}
           <Link href="/admin/translations" className="font-semibold text-primary underline-offset-4 hover:underline">
             {t("See translations")}
           </Link>

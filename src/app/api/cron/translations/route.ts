@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
   const translator = getMachineTranslator();
-  if (!translator) return Response.json({ translated: 0, skipped: "translation is not configured (ANTHROPIC_API_KEY)" });
+  if (!translator) return Response.json({ translated: 0, skipped: "translation is not configured (GEMINI_API_KEY)" });
   const results = await runPendingTranslations(db, translator, { limit: 20 });
   return Response.json({ translated: results.length, results });
 }

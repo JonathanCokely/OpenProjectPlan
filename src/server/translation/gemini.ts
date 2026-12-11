@@ -2,12 +2,11 @@ import { LOCALE_NAMES, type Locale } from "@/lib/i18n/locales";
 import { siteConfig } from "@/lib/site";
 import { TranslationCutOffError, type MachineTranslator, type TranslationRequest } from "./types";
 
-// Translates project content with Claude through the Messages API, asking for JSON that
-// matches a schema (structured outputs). Plain `fetch`, so there's no SDK to keep current.
-// Docs: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+// Translates project content with Gemini through the REST generateContent API, asking for
+// JSON that matches a schema (structured outputs). Plain `fetch`, so there's no SDK to keep
+// current. Docs: https://ai.google.dev/gemini-api/docs/structured-output
 
-const API_URL = "https://api.anthropic.com/v1/messages";
-const API_VERSION = "2026-10-21";
+const API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 
 const OUTPUT_SCHEMA = {
   type: "object",
@@ -31,6 +30,15 @@ const LANGUAGE_NOTES: Record<Locale, string> = {
   es: "plain Spanish as spoken in the United States, addressing the reader as “usted”",
 };
 
+const REFUSAL_REASONS = new Set([
+  "SAFETY",
+  "RECITATION",
+  "PROHIBITED_CONTENT",
+  "BLOCKLIST",
+  "SPII",
+  "IMAGE_SAFETY",
+]);
+
 function systemPrompt(from: Locale, to: Locale): string {
   const { region } = siteConfig;
   return [
@@ -44,12 +52,15 @@ function systemPrompt(from: Locale, to: Locale): string {
 }
 
 type ApiResponse = {
-  content?: Array<{ type: string; text?: string }>;
-  stop_reason?: string;
+  candidates?: Array<{
+    content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+    finishReason?: string;
+  }>;
+  promptFeedback?: { blockReason?: string };
   error?: { message?: string };
 };
 
-export function createAnthropicTranslator(options: {
+export function createGeminiTranslator(options: {
   apiKey: string;
   model: string;
   effort?: string;
@@ -57,6 +68,7 @@ export function createAnthropicTranslator(options: {
   timeoutMs?: number;
 }): MachineTranslator {
   const doFetch = options.fetch ?? fetch;
+  const endpoint = `${API_BASE_URL}/${encodeURIComponent(options.model)}:generateContent`;
   return {
     model: options.model,
     async translate({ from, to, items, context }: TranslationRequest) {
@@ -65,21 +77,20 @@ export function createAnthropicTranslator(options: {
         context: context ?? "",
         items: items.map((item) => ({ key: item.key, format: item.format, text: item.text })),
       };
-      const response = await doFetch(API_URL, {
+      const response = await doFetch(endpoint, {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-api-key": options.apiKey,
-          "anthropic-version": API_VERSION,
+          "x-goog-api-key": options.apiKey,
         },
         body: JSON.stringify({
-          model: options.model,
-          max_tokens: 16_000,
-          system: systemPrompt(from, to),
-          messages: [{ role: "user", content: JSON.stringify(payload) }],
-          output_config: {
-            ...(options.effort ? { effort: options.effort } : {}),
-            format: { type: "json_schema", schema: OUTPUT_SCHEMA },
+          systemInstruction: { parts: [{ text: systemPrompt(from, to) }] },
+          contents: [{ role: "user", parts: [{ text: JSON.stringify(payload) }] }],
+          generationConfig: {
+            maxOutputTokens: 16_000,
+            responseMimeType: "application/json",
+            responseJsonSchema: OUTPUT_SCHEMA,
+            ...(options.effort ? { thinkingConfig: { thinkingLevel: options.effort } } : {}),
           },
         }),
         signal: AbortSignal.timeout(options.timeoutMs ?? 120_000),
@@ -88,9 +99,15 @@ export function createAnthropicTranslator(options: {
       if (!response.ok) {
         throw new Error(`The translation service answered ${response.status}: ${data.error?.message ?? "no details"}`);
       }
-      if (data.stop_reason === "max_tokens") throw new TranslationCutOffError();
-      if (data.stop_reason === "refusal") throw new Error("The translation service declined this text.");
-      const text = data.content?.find((block) => block.type === "text")?.text;
+      if (data.promptFeedback?.blockReason) {
+        throw new Error("The translation service declined this text.");
+      }
+      const candidate = data.candidates?.[0];
+      if (candidate?.finishReason === "MAX_TOKENS") throw new TranslationCutOffError();
+      if (candidate?.finishReason && REFUSAL_REASONS.has(candidate.finishReason)) {
+        throw new Error("The translation service declined this text.");
+      }
+      const text = candidate?.content?.parts?.find((part) => !part.thought && typeof part.text === "string")?.text;
       if (!text) throw new Error("The translation service returned no text.");
 
       const parsed = JSON.parse(text) as { translations?: Array<{ key?: unknown; text?: unknown }> };

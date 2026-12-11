@@ -186,9 +186,9 @@ export const env = {
    * API key, pages show the plan in the language it was written in.
    */
   translation: {
-    apiKey: process.env.ANTHROPIC_API_KEY?.trim() || undefined,
-    model: process.env.TRANSLATION_MODEL?.trim() || "claude-sonnet-5-5",
-    /** Effort for the translation model: low keeps it quick and inexpensive. */
+    apiKey: process.env.GEMINI_API_KEY?.trim() || undefined,
+    model: process.env.TRANSLATION_MODEL?.trim() || "gemini-3.8-flash",
+    /** Thinking level for the translation model: low keeps it quick and inexpensive. */
     effort: process.env.TRANSLATION_EFFORT?.trim() || "low",
   },
 };

@@ -12,11 +12,11 @@ export type TranslationRequest = {
 };
 
 /**
- * The AI agent that translates project content. The production one calls Claude
- * (`anthropic.ts`); tests use a fake. Returns a translation for every key it was given.
+ * The AI agent that translates project content. The production one calls Gemini
+ * (`gemini.ts`); tests use a fake. Returns a translation for every key it was given.
  */
 export interface MachineTranslator {
-  /** Shown to organizers ("Translated by claude-sonnet-5-5"). */
+  /** Shown to organizers ("Translated by gemini-3.8-flash"). */
   readonly model: string;
   translate(request: TranslationRequest): Promise<Record<string, string>>;
 }

@@ -35,7 +35,7 @@ async function Translations() {
             })}
           </p>
         ) : (
-          <p>{t("Off: add ANTHROPIC_API_KEY to the site's settings to translate projects automatically.")}</p>
+          <p>{t("Off: add GEMINI_API_KEY to the site's settings to translate projects automatically.")}</p>
         )}
         {overview.translationConfigured ? (
           <div className="mt-3">

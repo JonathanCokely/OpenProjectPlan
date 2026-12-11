@@ -401,7 +401,7 @@ export async function requestTranslation(ctx: Ctx, slug: string) {
   requirePermission("manage", ctx.actor, access);
   if (!project.autoTranslate) throw new DomainError("invalid", "Automatic translation is off for this project.");
   const translator = ctx.translator === undefined ? getMachineTranslator() : ctx.translator;
-  if (!translator) throw new DomainError("unavailable", "Translation isn't set up on this site yet (ANTHROPIC_API_KEY).");
+  if (!translator) throw new DomainError("unavailable", "Translation isn't set up on this site yet (GEMINI_API_KEY).");
   await queueTranslations(ctx, project.id, { force: true });
   await audit(ctx, { action: "project.translation_requested", projectId: project.id, projectTitle: project.title, organizationId: project.organizationId });
 }

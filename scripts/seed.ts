@@ -269,13 +269,13 @@ async function main() {
   });
   await addSampleFiles(asOwner, asNeighbor, slug);
 
-  // Spanish copies of the sample projects, when an Anthropic API key is set.
+  // Spanish copies of the sample projects, when a Gemini API key is set.
   const translator = getMachineTranslator();
   if (translator) {
     const results = await runPendingTranslations(db, translator, { limit: 10 });
     console.log(`Translated ${results.length} sample project(s) into Spanish.`);
   } else {
-    console.log("Spanish translations will run once ANTHROPIC_API_KEY is set (see .env.example).");
+    console.log("Spanish translations will run once GEMINI_API_KEY is set (see .env.example).");
   }
 
   console.log(`Sample project ready: /p/${slug}`);

@@ -58,7 +58,7 @@ async function Access({ params }: { params: PageProps<"/[lang]/p/[slug]/settings
           <p className="rounded-xl border border-line bg-muted px-4 py-3 text-[0.95rem]">{t("Automatic translation is off. Visitors see the plan as written.")}</p>
         ) : !status.configured ? (
           <p className="rounded-xl border border-line bg-muted px-4 py-3 text-[0.95rem]">
-            {t("Translation isn't set up on this site yet. The site's administrator needs to add an Anthropic API key.")}
+            {t("Translation isn't set up on this site yet. The site's administrator needs to add a Gemini API key.")}
           </p>
         ) : (
           <div className="flex flex-col gap-4">

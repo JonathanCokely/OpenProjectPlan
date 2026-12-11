@@ -65,7 +65,7 @@ export const es: Messages = {
   "Projects closed to AI agents": "Proyectos cerrados a agentes de IA",
   "AI translation": "Traducción con IA",
   "On. {ready} up to date, {pending} waiting, {failed} failed.": "Activada. {ready} al día, {pending} en espera, {failed} con error.",
-  "Off: add ANTHROPIC_API_KEY to the site's settings to translate projects automatically.": "Desactivada: agregue ANTHROPIC_API_KEY a la configuración del sitio para traducir los proyectos automáticamente.",
+  "Off: add GEMINI_API_KEY to the site's settings to translate projects automatically.": "Desactivada: agregue GEMINI_API_KEY a la configuración del sitio para traducir los proyectos automáticamente.",
   "See translations": "Ver traducciones",
 
   // Pages: admin/organizations
@@ -509,7 +509,7 @@ export const es: Messages = {
   "How AI agents connect": "Cómo se conectan los agentes de IA",
   "The plan is written in {language}. Visitors who read the site in another language see the AI translation, marked as one, with a link to the original.": "El plan está escrito en {language}. Quienes leen el sitio en otro idioma ven la traducción con IA, marcada como tal, con un enlace al original.",
   "Automatic translation is off. Visitors see the plan as written.": "La traducción automática está desactivada. Los visitantes ven el plan tal como está escrito.",
-  "Translation isn't set up on this site yet. The site's administrator needs to add an Anthropic API key.": "La traducción todavía no está configurada en este sitio. El administrador del sitio debe agregar una clave de API de Anthropic.",
+  "Translation isn't set up on this site yet. The site's administrator needs to add a Gemini API key.": "La traducción todavía no está configurada en este sitio. El administrador del sitio debe agregar una clave de API de Gemini.",
   "Translating now…": "Traduciendo…",
   "Up to date. Last translated {date}.": "Al día. Última traducción: {date}.",
   "The last try didn't finish. It will try again soon.": "El último intento no terminó. Se volverá a intentar pronto.",
@@ -1346,7 +1346,7 @@ export const es: Messages = {
   "This project isn't part of an organization.": "Este proyecto no forma parte de ninguna organización.",
   "Type the project's name exactly to delete it.": "Escriba el nombre del proyecto exactamente para eliminarlo.",
   "Automatic translation is off for this project.": "La traducción automática está desactivada para este proyecto.",
-  "Translation isn't set up on this site yet (ANTHROPIC_API_KEY).": "La traducción todavía no está configurada en este sitio (ANTHROPIC_API_KEY).",
+  "Translation isn't set up on this site yet (GEMINI_API_KEY).": "La traducción todavía no está configurada en este sitio (GEMINI_API_KEY).",
   "Next: {milestone}, by {date}": "Siguiente: {milestone}, para el {date}",
   "Next: {milestone}": "Siguiente: {milestone}",
   "See the project": "Ver el proyecto",
