@@ -232,6 +232,8 @@ export function VoteButton({
   hasVoted,
   compact = false,
   className,
+  contactAction,
+  onVoted,
 }: {
   action: () => Promise<ActionResult<{ voted: boolean; votes: number }>>;
   votes: number;
@@ -239,10 +241,15 @@ export function VoteButton({
   /** Shorter label for the phone support bar. */
   compact?: boolean;
   className?: string;
+  /** For visitors without an account: after they support the project, offer to share their contact details. */
+  contactAction?: FormAction;
+  /** Called after a new vote instead of showing the contact form below the button (the phone bar opens a sheet). */
+  onVoted?: () => void;
 }) {
   const { t, number } = useT();
   const [state, setState] = useState({ votes, hasVoted });
   const [error, setError] = useState<string | null>(null);
+  const [askContact, setAskContact] = useState(false);
   const [pending, startTransition] = useTransition();
 
   function onClick() {
@@ -250,8 +257,12 @@ export function VoteButton({
       setError(null);
       let result = await action();
       if (!result.ok && result.code === "unauthenticated" && (await ensureGuestSession())) result = await action();
-      if (result.ok && result.data) setState({ votes: result.data.votes, hasVoted: result.data.voted });
-      else if (!result.ok) setError(result.error);
+      if (result.ok && result.data) {
+        setState({ votes: result.data.votes, hasVoted: result.data.voted });
+        const offer = result.data.voted && Boolean(contactAction);
+        if (offer && onVoted) onVoted();
+        setAskContact(offer && !onVoted);
+      } else if (!result.ok) setError(result.error);
     });
   }
 
@@ -276,7 +287,90 @@ export function VoteButton({
         </span>
       </button>
       {error ? <p className="mt-2 text-sm font-semibold text-danger">{error}</p> : null}
+      {askContact && contactAction ? <SupporterContactForm action={contactAction} onClose={() => setAskContact(false)} className="mt-3" /> : null}
     </div>
+  );
+}
+
+/** Name, email, and phone, all optional, for the organizers' eyes only. */
+function ContactDetailsFields({ id }: { id: string }) {
+  const { t } = useT();
+  return (
+    <>
+      <Field label={t("Your name")} htmlFor={`${id}-contactName`}>
+        <Input id={`${id}-contactName`} name="contactName" maxLength={120} autoComplete="name" />
+      </Field>
+      <Field label={t("Email")} htmlFor={`${id}-contactEmail`}>
+        <Input
+          id={`${id}-contactEmail`}
+          name="contactEmail"
+          type="email"
+          maxLength={200}
+          autoComplete="email"
+          inputMode="email"
+          autoCapitalize="none"
+        />
+      </Field>
+      <Field label={t("Phone")} htmlFor={`${id}-contactPhone`}>
+        <Input id={`${id}-contactPhone`} name="contactPhone" type="tel" maxLength={40} autoComplete="tel" inputMode="tel" />
+      </Field>
+    </>
+  );
+}
+
+/**
+ * "Want the organizers to be able to reach you?", shown to visitors without an account
+ * right after they support a project. Everything is optional; "No thanks" closes it.
+ */
+export function SupporterContactForm({
+  action,
+  onClose,
+  showHeading = true,
+  className,
+}: {
+  action: FormAction;
+  onClose: () => void;
+  /** Off inside the phone sheet, whose title says the same. */
+  showHeading?: boolean;
+  className?: string;
+}) {
+  const { t } = useT();
+  const id = useId();
+  const [result, formAction, pending] = useActionState(
+    async (previous: ActionResult | null, formData: FormData) => withGuestFallback(action)(previous, formData),
+    null,
+  );
+
+  if (result?.ok) {
+    return (
+      <div role="status" className={cn("flex flex-col gap-2 rounded-lg border border-primary-line bg-primary-soft px-4 py-3 text-[0.95rem] text-primary", className)}>
+        <p className="font-bold">{result.message}</p>
+        <Button variant="outline" size="sm" className="self-start" onClick={onClose}>
+          {t("Close")}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form action={formAction} className={cn("flex flex-col gap-3 rounded-lg border border-line bg-card p-3 sm:p-4", className)}>
+      <div>
+        {showHeading ? <p className="font-bold">{t("Thanks for your support!")}</p> : null}
+        <p className="text-[0.95rem] text-muted-foreground">
+          {t("Want the organizers to be able to reach you? Fill in any of these. Only they will see it.")}
+        </p>
+      </div>
+      <ContactDetailsFields id={id} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={pending}>
+          {pending ? t("Sending…") : t("Share with the organizers")}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onClose}>
+          {t("No thanks")}
+        </Button>
+      </div>
+      <FormMessage result={result} />
+    </form>
   );
 }
 
@@ -302,7 +396,17 @@ export function CommentForm({ action, placeholder }: { action: FormAction; place
   );
 }
 
-export function PledgeForm({ action }: { action: FormAction }) {
+export function PledgeForm({
+  action,
+  guest = false,
+  collectContact = false,
+}: {
+  action: FormAction;
+  /** A visitor without an account: their pledge shows as “A neighbor”, so there's no name to hide. */
+  guest?: boolean;
+  /** Offer the optional name, email, and phone fields for the organizers. */
+  collectContact?: boolean;
+}) {
   const { t } = useT();
   const [kind, setKind] = useState<PledgeKind>("money");
   const formRef = useRef<HTMLFormElement>(null);
@@ -343,9 +447,20 @@ export function PledgeForm({ action }: { action: FormAction }) {
       <Field label={kind === "in_kind" ? t("What can you offer?") : t("Note (optional)")} htmlFor={`${id}-note`}>
         <Textarea id={`${id}-note`} name="note" maxLength={1000} className="min-h-20" required={kind === "in_kind"} />
       </Field>
-      <label className="flex min-h-10 items-center gap-2.5 text-[0.95rem]">
-        <input type="checkbox" name="hideName" className="size-5 shrink-0 accent-primary" /> {t("Don't show my name publicly")}
-      </label>
+      {collectContact ? (
+        <div role="group" aria-labelledby={`${id}-contact`} className="flex flex-col gap-3 border-t border-line pt-4">
+          <p id={`${id}-contact`} className="text-[0.95rem] font-bold">
+            {t("Let the organizers reach you (optional)")}
+          </p>
+          <ContactDetailsFields id={id} />
+          <p className="text-sm text-muted-foreground">{t("Only the organizers see this. It isn't shown publicly or to AI agents.")}</p>
+        </div>
+      ) : null}
+      {guest ? null : (
+        <label className="flex min-h-10 items-center gap-2.5 text-[0.95rem]">
+          <input type="checkbox" name="hideName" className="size-5 shrink-0 accent-primary" /> {t("Don't show my name publicly")}
+        </label>
+      )}
       <Button type="submit" variant="support" size="lg" disabled={pending}>
         <HandHeart aria-hidden /> {pending ? t("Recording…") : t("Pledge support")}
       </Button>

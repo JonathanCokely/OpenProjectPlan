@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import * as domain from "../domain";
+import { getRequestLocale } from "../i18n";
 import { getCtx } from "../session";
 import { done, formFields, runAction, type ActionResult } from "./result";
 
@@ -35,15 +36,19 @@ export async function createPledgeAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const fields = formFields(formData);
+  const sharedContact = Boolean(fields.contactName || fields.contactEmail || fields.contactPhone);
   const result = await runAction(async () =>
     domain.createPledge(await getCtx(), slug, {
       ...fields,
       isPublic: formData.get("hideName") !== "on",
+      preferredLanguage: await getRequestLocale(),
     }),
   );
   if (!result.ok) return result;
   refresh();
-  return done("Thank you! Your pledge is recorded. No money has been charged.");
+  return sharedContact
+    ? done("Thank you! Your pledge is recorded, and the organizers can reach you. No money has been charged.")
+    : done("Thank you! Your pledge is recorded. No money has been charged.");
 }
 
 export async function setCommentHiddenAction(slug: string, commentId: string, hidden: boolean): Promise<ActionResult> {

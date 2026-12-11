@@ -1,5 +1,5 @@
 import { and, count, eq } from "drizzle-orm";
-import { ArrowLeft, GitPullRequestArrow, Pencil, Share2 } from "lucide-react";
+import { ArrowLeft, GitPullRequestArrow, MapPinned, Pencil, Share2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -106,7 +106,17 @@ async function ProjectHeader({ params }: { params: LayoutProps<"/[lang]/p/[slug]
             <h1 className="mt-3 text-[2rem] leading-[1.06] font-extrabold tracking-[-0.02em] text-balance sm:text-[2.6rem]">
               {localizer.text("title", project.title)}
             </h1>
-            <ProjectPlace neighborhood={neighborhood} city={project.city} address={project.address} size="md" className="mt-3" />
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <ProjectPlace neighborhood={neighborhood} city={project.city} address={project.address} size="md" />
+              {permissions.canManage ? (
+                <Link
+                  href={`/p/${slug}/settings#project-neighborhood`}
+                  className="-mx-1 inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm font-semibold text-muted-foreground hover:text-primary hover:underline sm:min-h-8"
+                >
+                  <MapPinned className="size-4" aria-hidden /> {neighborhood ? t("Change neighborhood") : t("Add a neighborhood")}
+                </Link>
+              ) : null}
+            </div>
           </div>
           <div className="flex shrink-0 gap-2 sm:pb-1">
             <Link href={`/p/${slug}/share`} className={buttonClass({ variant: "outline", className: "shrink-0" })}>
