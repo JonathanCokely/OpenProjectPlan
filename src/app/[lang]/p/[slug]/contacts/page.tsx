@@ -45,7 +45,7 @@ async function Contacts({ params, searchParams }: Pick<PageProps<"/[lang]/p/[slu
             {t("Contacts")}
           </h2>
           <p className="mt-1 max-w-2xl text-muted-foreground">
-            {t("People who shared their contact information to get involved. Only the project team can see this page; AI agents can't.")}
+            {t("People who shared their contact information to get involved, or when they pledged or supported the project. Only the project team can see this page; AI agents can't.")}
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -88,7 +88,7 @@ async function Contacts({ params, searchParams }: Pick<PageProps<"/[lang]/p/[slu
       <div className="mt-5">
         {contacts.length === 0 ? (
           <EmptyState title={status === "new" ? t("No new contacts.") : t("Nothing here.")}>
-            {total === 0 ? t("When someone uses the “Get involved” form on the project page, they show up here.") : null}
+            {total === 0 ? t("When someone shares their contact information on the project page, to get involved or with a pledge or their support, they show up here.") : null}
           </EmptyState>
         ) : (
           <ul className="flex flex-col gap-3">
@@ -109,6 +109,8 @@ async function Contacts({ params, searchParams }: Pick<PageProps<"/[lang]/p/[slu
                   createdAt: contact.createdAt.toISOString(),
                   handledByName: contact.handledByName,
                   handledAt: contact.handledAt?.toISOString() ?? null,
+                  supports: contact.activity.supports,
+                  pledges: contact.activity.pledges.map((pledge) => ({ ...pledge, createdAt: pledge.createdAt.toISOString() })),
                 }}
                 update={updateContactAction.bind(null, slug, contact.id)}
                 remove={deleteContactAction.bind(null, slug, contact.id)}

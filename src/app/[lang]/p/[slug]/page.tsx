@@ -30,7 +30,7 @@ import { Card, CardContent, CardHeader, CardTitle, Progress, Skeleton } from "@/
 import type { Translator } from "@/lib/i18n/translator";
 import { percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { submitContactAction } from "@/server/actions/contact-actions";
+import { shareContactAction, submitContactAction } from "@/server/actions/contact-actions";
 import { addCommentAction, createPledgeAction, toggleVoteAction } from "@/server/actions/engagement-actions";
 import { getProjectOverview, type Localizer, type ProjectOverview } from "@/server/domain";
 import { getLocale, getT } from "@/server/i18n";
@@ -61,6 +61,9 @@ async function Overview({ params, searchParams }: Pick<PageProps<"/[lang]/p/[slu
   const voteAction = toggleVoteAction.bind(null, slug);
   const pledgeAction = createPledgeAction.bind(null, slug);
   const contactAction = submitContactAction.bind(null, slug);
+  // Visitors without an account can leave a name, email, or phone with their pledge or support.
+  const guest = !member;
+  const supporterContactAction = guest && project.contactEnabled ? shareContactAction.bind(null, slug) : undefined;
   const summary = tr("summary", project.summary);
 
   return (
@@ -283,7 +286,7 @@ async function Overview({ params, searchParams }: Pick<PageProps<"/[lang]/p/[slu
           {/* On phones these actions live in the support bar at the bottom of the screen. */}
           <Card className="hidden lg:block">
             <CardContent className="flex flex-col gap-4 py-5">
-              <VoteButton action={voteAction} votes={support.votes} hasVoted={support.hasVoted} />
+              <VoteButton action={voteAction} votes={support.votes} hasVoted={support.hasVoted} contactAction={supporterContactAction} />
               {project.fundingGoalCents ? (
                 <div>
                   <div className="flex items-baseline justify-between gap-2">
@@ -307,7 +310,7 @@ async function Overview({ params, searchParams }: Pick<PageProps<"/[lang]/p/[slu
                   </span>
                 </summary>
                 <div className="mt-3">
-                  <PledgeForm action={pledgeAction} />
+                  <PledgeForm action={pledgeAction} guest={guest} collectContact={Boolean(supporterContactAction)} />
                 </div>
               </details>
             </CardContent>
@@ -460,6 +463,8 @@ async function Overview({ params, searchParams }: Pick<PageProps<"/[lang]/p/[slu
       <SupportBar
         voteAction={voteAction}
         pledgeAction={pledgeAction}
+        guest={guest}
+        contactAction={supporterContactAction}
         votes={support.votes}
         hasVoted={support.hasVoted}
         projectTitle={tr("title", project.title)}

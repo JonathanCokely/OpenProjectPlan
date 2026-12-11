@@ -107,7 +107,7 @@ export function ContactSettingsForm({ action, enabled, prompt }: { action: FormA
         <span>
           <span className="font-bold">{t("Let visitors share their contact information")}</span>
           <span className="block text-sm text-muted-foreground">
-            {t("A “Get involved” form on the project page. Only the team sees what people send, under Contacts.")}
+            {t("A “Get involved” form on the project page, and optional contact fields when visitors without an account pledge or support the project. Only the team sees what people send, under Contacts.")}
           </span>
         </span>
       </label>

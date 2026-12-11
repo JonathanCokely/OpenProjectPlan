@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db";
 import { comments, pledges, proposals, user, votes } from "../db/schema";
+import { PLEDGE_INTERESTS, readContactDetails, saveContactDetails } from "./contacts";
 import type { Ctx } from "./context";
 import { DomainError, parseInput } from "./errors";
 import { requireActor, requirePermission } from "./permissions";
@@ -98,13 +99,20 @@ export async function setCommentHidden(ctx: Ctx, slug: string, commentId: string
   return updated;
 }
 
-/** A non-binding pledge. Nothing is charged; it records intent so organizers can follow up. */
+/**
+ * A non-binding pledge. Nothing is charged; it records intent so organizers can follow up.
+ * Visitors without an account can add their name, email, or phone number
+ * (`contactName`, `contactEmail`, `contactPhone`); those go to the organizers' Contacts
+ * inbox, never on the public page.
+ */
 export async function createPledge(ctx: Ctx, slug: string, rawInput: Record<string, unknown>) {
   const { project, access } = await loadProject(ctx, slug);
   requirePermission("engage", ctx.actor, access);
   const actor = requireActor(ctx.actor);
   if (actor.via === "mcp") throw new DomainError("forbidden", "Pledges are made by people, not agents.");
   const input = parseInput(pledgeInput, rawInput);
+  const contact = readContactDetails(rawInput);
+  if (contact) await saveContactDetails(ctx, project, access, contact, [PLEDGE_INTERESTS[input.kind]]);
   const [pledge] = await ctx.db
     .insert(pledges)
     .values({

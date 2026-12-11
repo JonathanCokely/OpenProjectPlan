@@ -281,13 +281,13 @@ export const es: Messages = {
   // Pages: p/[slug]/contacts
   "Contacts": "Contactos",
   "All": "Todos",
-  "People who shared their contact information to get involved. Only the project team can see this page; AI agents can't.": "Personas que compartieron sus datos de contacto para participar. Solo el equipo del proyecto puede ver esta página; los agentes de IA no.",
+  "People who shared their contact information to get involved, or when they pledged or supported the project. Only the project team can see this page; AI agents can't.": "Personas que compartieron sus datos de contacto para participar, o al hacer un compromiso o apoyar el proyecto. Solo el equipo del proyecto puede ver esta página; los agentes de IA no.",
   "Form settings": "Configuración del formulario",
   "The contact form is turned off, so no one new can share their information.": "El formulario de contacto está desactivado, así que nadie nuevo puede compartir sus datos.",
   "Filter contacts": "Filtrar contactos",
   "No new contacts.": "No hay contactos nuevos.",
   "Nothing here.": "No hay nada aquí.",
-  "When someone uses the “Get involved” form on the project page, they show up here.": "Cuando alguien usa el formulario “Participe” en la página del proyecto, aparece aquí.",
+  "When someone shares their contact information on the project page, to get involved or with a pledge or their support, they show up here.": "Cuando alguien comparte sus datos de contacto en la página del proyecto, para participar o junto con un compromiso o su apoyo, aparece aquí.",
 
   // Pages: p/[slug]/edit
   "Edit plan": "Editar el plan",
@@ -366,6 +366,8 @@ export const es: Messages = {
 
   // Pages: p/[slug]
   "All projects": "Todos los proyectos",
+  "Change neighborhood": "Cambiar vecindario",
+  "Add a neighborhood": "Agregar un vecindario",
   "Propose a change": "Proponer un cambio",
   "Your project is live. The plan starts from a template.": "Su proyecto ya está publicado. El plan comienza con una plantilla.",
   "Use <b>Edit plan</b> to fill it in, then share this page.": "Use <b>Editar el plan</b> para completarlo y luego comparta esta página.",
@@ -666,9 +668,16 @@ export const es: Messages = {
   "It isn't shown publicly or to AI agents. Organizers can delete it at your request.": "No se muestra públicamente ni a los agentes de IA. Los organizadores pueden eliminarla si usted lo pide.",
 
   // Components: contact-inbox
+  "Name not given": "Sin nombre",
   "Prefers {language}": "Prefiere {language}",
   "Status for {name}": "Estado de {name}",
   "Interested in": "Le interesa",
+  "Support for this project": "Apoyo a este proyecto",
+  "Pledged {amount}": "Compromiso de {amount}",
+  "Pledged {count} hour": "Compromiso de {count} hora",
+  "Pledged {count} hours": "Compromiso de {count} horas",
+  "Offered in-kind help": "Ofreció ayuda en especie",
+  "Supports this project": "Apoya este proyecto",
   "Team notes": "Notas del equipo",
   "Add a note for the team": "Agregar una nota para el equipo",
   "Notes about {name}": "Notas sobre {name}",
@@ -765,6 +774,12 @@ export const es: Messages = {
   "Supported": "Lo apoya",
   "Support": "Apoyar",
   "Support this project": "Apoyar este proyecto",
+  "Phone": "Teléfono",
+  "Close": "Cerrar",
+  "Thanks for your support!": "¡Gracias por su apoyo!",
+  "Want the organizers to be able to reach you? Fill in any of these. Only they will see it.": "¿Quiere que los organizadores puedan comunicarse con usted? Complete cualquiera de estos datos. Solo ellos los verán.",
+  "Share with the organizers": "Compartir con los organizadores",
+  "No thanks": "No, gracias",
   "Share a thought, question, or idea": "Comparta una opinión, pregunta o idea",
   "Comment": "Comentario",
   "Posting…": "Publicando…",
@@ -777,6 +792,8 @@ export const es: Messages = {
   "Hours you could give": "Horas que podría dar",
   "What can you offer?": "¿Qué puede ofrecer?",
   "Note (optional)": "Nota (opcional)",
+  "Let the organizers reach you (optional)": "Permita que los organizadores se comuniquen con usted (opcional)",
+  "Only the organizers see this. It isn't shown publicly or to AI agents.": "Solo los organizadores ven estos datos. No se muestran en público ni a los agentes de IA.",
   "Don't show my name publicly": "No mostrar mi nombre públicamente",
   "Recording…": "Registrando…",
   "Pledge support": "Comprometer mi apoyo",
@@ -870,6 +887,11 @@ export const es: Messages = {
 
   // Components: project-form
   "waiting for approval": "en espera de aprobación",
+  "Pick one from the list, or add yours if it isn't there.": "Elija uno de la lista o agregue el suyo si no aparece.",
+  "No neighborhood": "Sin vecindario",
+  "Add a new neighborhood…": "Agregar un vecindario nuevo…",
+  "New neighborhood": "Vecindario nuevo",
+  "Your project uses the new neighborhood right away. Everyone can pick it once an admin approves it.": "Su proyecto usa el vecindario nuevo de inmediato. Todos pueden elegirlo cuando un administrador lo apruebe.",
   "Not set": "Sin definir",
   "Who runs this project?": "¿Quién dirige este proyecto?",
   "Organization projects are managed by the organization's admins too.": "Los administradores de la organización también gestionan los proyectos de la organización.",
@@ -883,7 +905,6 @@ export const es: Messages = {
   "Your project uses it right away. It joins everyone's list after an admin approves it.": "Su proyecto la usa de inmediato. Se suma a la lista de todos cuando un administrador la aprueba.",
   "Add a new stage…": "Agregar una etapa nueva…",
   "New stage": "Etapa nueva",
-  "Pick from the list or type a new one. New neighborhoods join the list after an admin approves them.": "Elija uno de la lista o escriba uno nuevo. Los vecindarios nuevos se suman a la lista cuando un administrador los aprueba.",
   "City": "Ciudad",
   "Address or site (optional)": "Dirección o sitio (opcional)",
   "Funding goal in dollars (optional)": "Meta de financiamiento en dólares (opcional)",
@@ -931,7 +952,7 @@ export const es: Messages = {
   "Translate automatically with AI": "Traducir automáticamente con IA",
   "An AI agent keeps a copy of the plan in the site's other languages, updated after every change. Turn this off if the plan shouldn't be sent to an AI service.": "Un agente de IA mantiene una copia del plan en los demás idiomas del sitio, actualizada después de cada cambio. Desactívelo si el plan no debe enviarse a un servicio de IA.",
   "Let visitors share their contact information": "Permitir que los visitantes compartan sus datos de contacto",
-  "A “Get involved” form on the project page. Only the team sees what people send, under Contacts.": "Un formulario “Participe” en la página del proyecto. Solo el equipo ve lo que envía la gente, en Contactos.",
+  "A “Get involved” form on the project page, and optional contact fields when visitors without an account pledge or support the project. Only the team sees what people send, under Contacts.": "Un formulario “Participe” en la página del proyecto, y campos de contacto opcionales cuando visitantes sin cuenta hacen un compromiso o apoyan el proyecto. Solo el equipo ve lo que envía la gente, en Contactos.",
   "What to ask people (optional)": "Qué pedirle a la gente (opcional)",
   "Shown above the form. It's translated along with the plan.": "Aparece arriba del formulario. Se traduce junto con el plan.",
   "e.g. We need volunteers with trucks on Saturdays.": "p. ej., Necesitamos voluntarios con camionetas los sábados.",
@@ -975,7 +996,6 @@ export const es: Messages = {
 
   // Components: support-bar
   "Pledge": "Comprometerme",
-  "Close": "Cerrar",
 
   // Components: term-forms
   "Name in Spanish (optional)": "Nombre en español (opcional)",
@@ -1145,6 +1165,7 @@ export const es: Messages = {
   "Only people can share contact information, not AI agents.": "Solo las personas pueden compartir datos de contacto, no los agentes de IA.",
   "This project isn't collecting contact information right now.": "Este proyecto no está recibiendo datos de contacto en este momento.",
   "That's a lot of messages at once. Please wait an hour and try again.": "Son muchos mensajes a la vez. Espere una hora e inténtelo de nuevo.",
+  "Add your name, an email address, or a phone number.": "Agregue su nombre, un correo electrónico o un número de teléfono.",
   "The organizers already have your information. They'll be in touch.": "Los organizadores ya tienen sus datos. Se comunicarán con usted.",
   "That message was deleted.": "Ese mensaje se eliminó.",
   "Comment not found.": "No se encontró el comentario.",
@@ -1265,8 +1286,10 @@ export const es: Messages = {
   "Ran 1 translation job.": "Se hizo 1 traducción.",
   "Ran {count} translation jobs.": "Se hicieron {count} traducciones.",
   "Thanks! The organizers will get in touch.": "¡Gracias! Los organizadores se comunicarán con usted.",
+  "Thanks! The organizers can reach you now.": "¡Gracias! Ahora los organizadores pueden comunicarse con usted.",
   "Deleted.": "Eliminado.",
   "Comment posted.": "Se publicó el comentario.",
+  "Thank you! Your pledge is recorded, and the organizers can reach you. No money has been charged.": "¡Gracias! Su compromiso quedó registrado y los organizadores pueden comunicarse con usted. No se ha cobrado dinero.",
   "Thank you! Your pledge is recorded. No money has been charged.": "¡Gracias! Su compromiso quedó registrado. No se ha cobrado dinero.",
   "Shared on the project.": "Se compartió en el proyecto.",
   "Declined and deleted.": "Rechazado y eliminado.",

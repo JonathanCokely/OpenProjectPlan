@@ -46,7 +46,9 @@ test("start a project, edit the plan, propose, review, and support", async ({ pa
   await page.goto("/projects/new");
   await page.getByLabel("Project name").fill(projectTitle);
   await page.getByLabel("One-paragraph summary").fill("Turn the vacant lot at Maple and 5th into a shaded pocket park.");
-  await page.getByLabel("Neighborhood").fill("Riverside");
+  // Riverside isn't on the shared list yet, so it's added (and waits for an admin's approval).
+  await (await hydrated(page.getByLabel("Neighborhood"))).selectOption({ label: "Add a new neighborhood…" });
+  await page.getByLabel("New neighborhood").fill("Riverside");
   await page.getByLabel("Funding goal in dollars (optional)").fill("40000");
   await page.getByRole("button", { name: "Create project and start the plan" }).click();
   await expect(page.getByRole("heading", { level: 1, name: projectTitle })).toBeVisible();

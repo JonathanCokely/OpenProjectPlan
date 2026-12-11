@@ -1,11 +1,11 @@
-import { and, count, desc, eq, gte, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { CONTACT_INTERESTS, CONTACT_STATUSES, type ContactStatus } from "@/lib/constants";
-import { projectContacts, projects, user } from "../db/schema";
+import { CONTACT_INTERESTS, CONTACT_STATUSES, type ContactInterest, type ContactStatus, type PledgeKind } from "@/lib/constants";
+import { pledges, projectContacts, projects, user, votes } from "../db/schema";
 import { audit, toCsv } from "./audit";
-import type { Ctx } from "./context";
+import { isAgentRequest, type Actor, type Ctx } from "./context";
 import { DomainError, parseInput } from "./errors";
-import { requirePermission, requirePersonOnWeb } from "./permissions";
+import { requireActor, requirePermission, requirePersonOnWeb, type ProjectAccess } from "./permissions";
 import { loadProject, maintainedProjectIds, touchProject } from "./projects";
 
 // Visitors and members share their contact information with a project's organizers
@@ -16,6 +16,12 @@ import { loadProject, maintainedProjectIds, touchProject } from "./projects";
 const SENDS_PER_SOURCE_PER_HOUR = 6;
 /** Sends from one account or guest session to one project, per day. */
 const SENDS_PER_PERSON_PER_PROJECT_PER_DAY = 3;
+/**
+ * New cards one account or guest session can start in an hour, across projects, by adding
+ * details to a pledge or their support. These are limited per person, not per network
+ * address, so a meeting on shared Wi-Fi isn't turned away.
+ */
+const CARDS_PER_PERSON_PER_HOUR = 10;
 
 const interests = z.preprocess(
   (value) => (Array.isArray(value) ? value : typeof value === "string" && value ? [value] : []),
@@ -51,6 +57,124 @@ export const contactInput = z
   .refine((value) => value.consent, { message: "Check the box to share your contact information", path: ["consent"] });
 
 export type ContactInput = z.input<typeof contactInput>;
+
+/** An optional text field: blank (or only spaces) counts as not given. */
+const optionalField = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (typeof value === "string" && value.trim() === "" ? undefined : value), schema.optional());
+
+/**
+ * The optional "let the organizers reach you" fields on the pledge form and after
+ * supporting a project, for visitors without an account. Any of the three is enough.
+ */
+export const contactDetailsInput = z.object({
+  contactName: optionalField(z.string().trim().max(120)),
+  contactEmail: optionalField(z.string().trim().email("Enter an email address like name@example.org").max(200)),
+  contactPhone: optionalField(
+    z
+      .string()
+      .trim()
+      .max(40)
+      .regex(/^[0-9+().\-\s]*$/, "Use digits, spaces, and + ( ) - only"),
+  ),
+  /** The site language the visitor was using ("es"), set by the server. */
+  preferredLanguage: optionalField(z.string().trim().max(40)),
+});
+
+export type ContactDetails = { name?: string; email?: string; phone?: string; preferredLanguage?: string };
+
+/** The contact details in a form, or null when the visitor left them all blank. Throws on a bad email or phone. */
+export function readContactDetails(rawInput: Record<string, unknown>): ContactDetails | null {
+  const input = parseInput(contactDetailsInput, rawInput);
+  if (!input.contactName && !input.contactEmail && !input.contactPhone) return null;
+  return {
+    name: input.contactName,
+    email: input.contactEmail?.toLowerCase(),
+    phone: input.contactPhone,
+    preferredLanguage: input.preferredLanguage,
+  };
+}
+
+/** What a pledge says about how someone wants to help, for the organizers' inbox. */
+export const PLEDGE_INTERESTS: Record<PledgeKind, ContactInterest> = {
+  money: "donate",
+  volunteer_hours: "volunteer",
+  in_kind: "donate",
+};
+
+/**
+ * Saves contact details someone added while pledging or supporting. One card per person
+ * per project: details shared again (with another pledge, say) update that card and put it
+ * back under New, instead of adding another. Call it before recording the pledge, so a
+ * refusal (contact sharing turned off, too many at once) leaves nothing half-done.
+ */
+export async function saveContactDetails(
+  ctx: Ctx,
+  project: { id: string; contactEnabled: boolean },
+  access: ProjectAccess,
+  details: ContactDetails,
+  interests: ContactInterest[] = [],
+): Promise<{ id: string }> {
+  if (isAgentRequest(ctx)) throw new DomainError("forbidden", "Only people can share contact information, not AI agents.");
+  requirePermission("engage", ctx.actor, access);
+  const actor: Actor = requireActor(ctx.actor);
+  if (!project.contactEnabled) throw new DomainError("forbidden", "This project isn't collecting contact information right now.");
+
+  const [existing] = await ctx.db
+    .select()
+    .from(projectContacts)
+    .where(and(eq(projectContacts.projectId, project.id), eq(projectContacts.userId, actor.userId)))
+    .orderBy(desc(projectContacts.createdAt))
+    .limit(1);
+  if (existing) {
+    const [updated] = await ctx.db
+      .update(projectContacts)
+      .set({
+        name: details.name ?? existing.name,
+        email: details.email ?? existing.email,
+        phone: details.phone ?? existing.phone,
+        interests: [...new Set([...existing.interests, ...interests])],
+        preferredLanguage: existing.preferredLanguage ?? details.preferredLanguage ?? null,
+        status: "new",
+      })
+      .where(eq(projectContacts.id, existing.id))
+      .returning({ id: projectContacts.id });
+    return updated;
+  }
+
+  const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+  const [{ total }] = await ctx.db
+    .select({ total: count() })
+    .from(projectContacts)
+    .where(and(eq(projectContacts.userId, actor.userId), gte(projectContacts.createdAt, hourAgo)));
+  if (total >= CARDS_PER_PERSON_PER_HOUR) {
+    throw new DomainError("rate_limited", "That's a lot of messages at once. Please wait an hour and try again.");
+  }
+  const [contact] = await ctx.db
+    .insert(projectContacts)
+    .values({
+      projectId: project.id,
+      userId: actor.userId,
+      // Someone may leave only an email or a phone number.
+      name: details.name ?? "",
+      email: details.email ?? null,
+      phone: details.phone ?? null,
+      interests,
+      preferredLanguage: details.preferredLanguage ?? null,
+      // No network address: it would count against the "Get involved" form's limit for everyone on that network.
+    })
+    .returning({ id: projectContacts.id });
+  return contact;
+}
+
+/** "Want the organizers to be able to reach you?", asked after a visitor supports a project. */
+export async function shareContactDetails(ctx: Ctx, slug: string, rawInput: Record<string, unknown>) {
+  const { project, access } = await loadProject(ctx, slug);
+  const details = readContactDetails(rawInput);
+  if (!details) throw new DomainError("invalid", "Add your name, an email address, or a phone number.");
+  const contact = await saveContactDetails(ctx, project, access, details);
+  await touchProject(ctx.db, project.id);
+  return contact;
+}
 
 export async function submitContact(ctx: Ctx, slug: string, rawInput: ContactInput | Record<string, unknown>) {
   const { project, access } = await loadProject(ctx, slug);
@@ -103,7 +227,13 @@ export async function submitContact(ctx: Ctx, slug: string, rawInput: ContactInp
   return contact;
 }
 
-export type ContactRow = typeof projectContacts.$inferSelect & { handledByName: string | null };
+/** What a person who shared their details has done for the project: their pledges, and whether they support it. */
+export type ContactActivity = {
+  supports: boolean;
+  pledges: Array<{ id: string; kind: PledgeKind; amountCents: number | null; hours: number | null; note: string; createdAt: Date }>;
+};
+
+export type ContactRow = typeof projectContacts.$inferSelect & { handledByName: string | null; activity: ContactActivity };
 
 /** The organizers' inbox. */
 export async function listContacts(ctx: Ctx, slug: string, filters: { status?: ContactStatus | "all" } = {}) {
@@ -123,11 +253,57 @@ export async function listContacts(ctx: Ctx, slug: string, filters: { status?: C
     .where(eq(projectContacts.projectId, loaded.project.id))
     .groupBy(projectContacts.status);
   const byStatus = Object.fromEntries(CONTACT_STATUSES.map((s) => [s, counts.find((c) => c.status === s)?.total ?? 0])) as Record<ContactStatus, number>;
+  const activity = await activityOf(ctx, loaded.project.id, rows.map((row) => row.contact.userId));
   return {
     ...loaded,
-    contacts: rows.map((row): ContactRow => ({ ...row.contact, handledByName: row.handledByName })),
+    contacts: rows.map(
+      (row): ContactRow => ({
+        ...row.contact,
+        handledByName: row.handledByName,
+        activity: (row.contact.userId && activity.get(row.contact.userId)) || { supports: false, pledges: [] },
+      }),
+    ),
     counts: byStatus,
   };
+}
+
+/** Pledges and support from the people behind these contacts, on one project. */
+async function activityOf(ctx: Ctx, projectId: string, userIds: Array<string | null>): Promise<Map<string, ContactActivity>> {
+  const ids = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
+  const result = new Map<string, ContactActivity>(ids.map((id) => [id, { supports: false, pledges: [] }]));
+  if (ids.length === 0) return result;
+  const [pledgeRows, voteRows] = await Promise.all([
+    ctx.db
+      .select({
+        id: pledges.id,
+        userId: pledges.userId,
+        kind: pledges.kind,
+        amountCents: pledges.amountCents,
+        hours: pledges.hours,
+        note: pledges.note,
+        createdAt: pledges.createdAt,
+      })
+      .from(pledges)
+      .where(and(eq(pledges.projectId, projectId), inArray(pledges.userId, ids)))
+      .orderBy(desc(pledges.createdAt)),
+    ctx.db
+      .select({ userId: votes.userId })
+      .from(votes)
+      .where(and(eq(votes.projectId, projectId), inArray(votes.userId, ids))),
+  ]);
+  for (const { userId, ...pledge } of pledgeRows) result.get(userId)?.pledges.push(pledge);
+  for (const { userId } of voteRows) {
+    const entry = result.get(userId);
+    if (entry) entry.supports = true;
+  }
+  return result;
+}
+
+/** A pledge in a few words, for the CSV download ("$25", "6 hours", "in-kind: folding tables"). */
+function describePledge(pledge: ContactActivity["pledges"][number]): string {
+  if (pledge.kind === "money") return `$${((pledge.amountCents ?? 0) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  if (pledge.kind === "volunteer_hours") return `${pledge.hours ?? 0} hour${pledge.hours === 1 ? "" : "s"}`;
+  return pledge.note ? `in-kind: ${pledge.note}` : "in-kind";
 }
 
 export async function countNewContacts(ctx: Ctx, projectId: string): Promise<number> {
@@ -217,10 +393,25 @@ export async function exportContactsCsv(ctx: Ctx, slug: string): Promise<{ filen
       message: c.message,
       preferred_language: c.preferredLanguage,
       neighborhood: c.neighborhood,
+      pledges: c.activity.pledges.map(describePledge).join("; "),
+      supports_project: c.activity.supports ? "yes" : "no",
       status: c.status,
       organizer_note: c.note,
     })),
-    ["shared_on", "name", "email", "phone", "interests", "message", "preferred_language", "neighborhood", "status", "organizer_note"],
+    [
+      "shared_on",
+      "name",
+      "email",
+      "phone",
+      "interests",
+      "message",
+      "preferred_language",
+      "neighborhood",
+      "pledges",
+      "supports_project",
+      "status",
+      "organizer_note",
+    ],
   );
   return { filename: `${project.slug}-contacts.csv`, csv };
 }

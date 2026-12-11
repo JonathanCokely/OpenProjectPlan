@@ -61,11 +61,13 @@ test("a visitor shares contact info, and the organizer sees it in Contacts", asy
   await visitor.page.goto(projectUrl);
   const aside = visitor.page.getByRole("complementary", { name: "Support and project facts" });
   await (await hydrated(aside.locator("summary", { hasText: "Share my contact info" }))).click();
-  await aside.getByLabel("Your name").fill("Lucía Vecina");
-  await aside.getByLabel("Email").fill(`lucia-${run}@example.test`);
-  await aside.getByRole("checkbox", { name: "Volunteer" }).check();
-  await aside.getByRole("checkbox", { name: /Share my contact information/ }).check();
-  await aside.getByRole("button", { name: "Share my contact info" }).click();
+  // The pledge form in the sidebar has name and email fields too.
+  const form = aside.locator("form").filter({ has: visitor.page.getByRole("button", { name: "Share my contact info" }) });
+  await form.getByLabel("Your name").fill("Lucía Vecina");
+  await form.getByLabel("Email").fill(`lucia-${run}@example.test`);
+  await form.getByRole("checkbox", { name: "Volunteer" }).check();
+  await form.getByRole("checkbox", { name: /Share my contact information/ }).check();
+  await form.getByRole("button", { name: "Share my contact info" }).click();
   await expect(aside.getByText("Thanks! The organizers will get in touch.")).toBeVisible();
   await visitor.context.close();
 

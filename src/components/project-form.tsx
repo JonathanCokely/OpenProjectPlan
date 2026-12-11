@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useActionState, useId, useMemo, useState } from "react";
+import { useActionState, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   AGENT_ACCESS_HINTS,
   AGENT_ACCESS_LABELS,
@@ -54,12 +54,34 @@ export type ProjectFormValues = {
 };
 
 const NEW = "__new__";
+/** The neighborhood field's anchor (the project header links to /p/<slug>/settings#project-neighborhood). */
+const NEIGHBORHOOD_ANCHOR = "project-neighborhood";
 
 /** Terms for the chosen owner: everyone's, plus the organization's own (which win when both use a name). */
 function scoped(terms: FormTerm[], organizationId: string | null) {
   const inScope = terms.filter((term) => term.organizationId === null || term.organizationId === organizationId);
   const own = new Set(inScope.filter((term) => term.organizationId !== null).map((term) => term.key));
   return inScope.filter((term) => term.organizationId !== null || !own.has(term.key));
+}
+
+/**
+ * A select whose choice shows or hides more fields ("Add a new …"). The select itself is
+ * uncontrolled: React resets a form after its action runs, and a reset puts each select
+ * back on its default option, so the choice is read back from the select after a reset
+ * instead of being forced onto it.
+ */
+function useChoice(initial: string) {
+  const ref = useRef<HTMLSelectElement>(null);
+  const [choice, setChoice] = useState(initial);
+  useEffect(() => {
+    const form = ref.current?.form;
+    if (!form) return;
+    // "reset" fires before the fields change, so read the value once they have.
+    const onReset = () => setTimeout(() => setChoice(ref.current?.value ?? initial));
+    form.addEventListener("reset", onReset);
+    return () => form.removeEventListener("reset", onReset);
+  }, [initial]);
+  return { ref, choice, onChange: (event: React.ChangeEvent<HTMLSelectElement>) => setChoice(event.target.value) };
 }
 
 /** A select of terms, with "Add a new …" revealing a text box. */
@@ -82,12 +104,12 @@ function TermSelect({
 }) {
   const { t } = useT();
   const id = useId();
-  const [selected, setSelected] = useState(value);
+  const { ref, choice, onChange } = useChoice(value);
   const newName = `new${name[0].toUpperCase()}${name.slice(1)}`;
   return (
     <div className="flex flex-col gap-3">
       <Field label={label} htmlFor={`${id}-${name}`}>
-        <Select id={`${id}-${name}`} name={name} value={selected} onChange={(event) => setSelected(event.target.value)}>
+        <Select ref={ref} id={`${id}-${name}`} name={name} defaultValue={value} onChange={onChange}>
           {terms.map((term) => (
             <option key={term.key} value={term.key}>
               {term.label}
@@ -97,9 +119,59 @@ function TermSelect({
           <option value={NEW}>{addLabel}</option>
         </Select>
       </Field>
-      {selected === NEW ? (
+      {choice === NEW ? (
         <Field label={newLabel} htmlFor={`${id}-${newName}`} hint={newHint}>
           <Input id={`${id}-${newName}`} name={newName} required minLength={2} maxLength={60} autoFocus />
+        </Field>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Neighborhoods are stored by name. The list holds the approved ones plus the project's
+ * current one (even if it's waiting for approval); "Add a new neighborhood…" reveals a
+ * text box, and "No neighborhood" clears it.
+ */
+function NeighborhoodSelect({ terms, value }: { terms: FormTerm[]; value: string | null | undefined }) {
+  const { t } = useT();
+  const id = useId();
+  const current = value?.trim() ?? "";
+  const options = useMemo(() => {
+    const same = (term: FormTerm) => term.label.toLowerCase() === current.toLowerCase();
+    const list = terms.filter((term) => term.status === "approved" || (current && same(term)));
+    if (current && !list.some(same)) list.push({ key: "__current__", label: current, status: "pending", organizationId: null });
+    return list;
+  }, [terms, current]);
+  const initial = options.find((term) => term.label.toLowerCase() === current.toLowerCase())?.label ?? "";
+  const { ref: select, choice, onChange } = useChoice(initial);
+  // "Change neighborhood" on the project page links here.
+  useEffect(() => {
+    if (window.location.hash !== `#${NEIGHBORHOOD_ANCHOR}`) return;
+    select.current?.scrollIntoView({ block: "center" });
+    select.current?.focus({ preventScroll: true });
+  }, [select]);
+  return (
+    <div id={NEIGHBORHOOD_ANCHOR} className="flex scroll-mt-24 flex-col gap-3">
+      <Field label={t("Neighborhood")} htmlFor={`${id}-neighborhood`} hint={t("Pick one from the list, or add yours if it isn't there.")}>
+        <Select ref={select} id={`${id}-neighborhood`} name="neighborhood" defaultValue={initial} onChange={onChange}>
+          <option value="">{t("No neighborhood")}</option>
+          {options.map((term) => (
+            <option key={term.key} value={term.label}>
+              {term.label}
+              {term.status === "pending" ? ` (${t("waiting for approval")})` : ""}
+            </option>
+          ))}
+          <option value={NEW}>{t("Add a new neighborhood…")}</option>
+        </Select>
+      </Field>
+      {choice === NEW ? (
+        <Field
+          label={t("New neighborhood")}
+          htmlFor={`${id}-newNeighborhood`}
+          hint={t("Your project uses the new neighborhood right away. Everyone can pick it once an admin approves it.")}
+        >
+          <Input id={`${id}-newNeighborhood`} name="newNeighborhood" required minLength={2} maxLength={120} autoFocus />
         </Field>
       ) : null}
     </div>
@@ -194,7 +266,7 @@ export function ProjectFields({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <TermSelect
-          key={`category-${organizationId ?? "everyone"}`}
+          key={`category-${organizationId ?? "everyone"}-${values.category ?? ""}`}
           name="category"
           label={t("Category")}
           terms={categories}
@@ -204,7 +276,7 @@ export function ProjectFields({
           newHint={t("Your project uses it right away. It joins everyone's list after an admin approves it.")}
         />
         <TermSelect
-          key={`stage-${organizationId ?? "everyone"}`}
+          key={`stage-${organizationId ?? "everyone"}-${values.stage ?? ""}`}
           name="stage"
           label={t("Stage")}
           terms={stages}
@@ -213,27 +285,12 @@ export function ProjectFields({
           newLabel={t("New stage")}
           newHint={t("Your project uses it right away. It joins everyone's list after an admin approves it.")}
         />
-        <Field
-          label={t("Neighborhood")}
-          htmlFor={`${id}-neighborhood`}
-          hint={t("Pick from the list or type a new one. New neighborhoods join the list after an admin approves them.")}
-        >
-          <Input
-            id={`${id}-neighborhood`}
-            name="neighborhood"
-            maxLength={120}
-            defaultValue={values.neighborhood ?? ""}
-            list={`${id}-neighborhoods`}
-            autoComplete="off"
-          />
-          <datalist id={`${id}-neighborhoods`}>
-            {neighborhoods
-              .filter((term) => term.status === "approved")
-              .map((term) => (
-                <option key={term.key} value={term.label} />
-              ))}
-          </datalist>
-        </Field>
+        {/* Keyed by the saved value too, so the list shows what was saved (not "Add a new …") after a save. */}
+        <NeighborhoodSelect
+          key={`neighborhood-${organizationId ?? "everyone"}-${values.neighborhood ?? ""}`}
+          terms={neighborhoods}
+          value={values.neighborhood}
+        />
         <Field label={t("City")} htmlFor={`${id}-city`}>
           <Input id={`${id}-city`} name="city" maxLength={120} defaultValue={values.city ?? ""} />
         </Field>
