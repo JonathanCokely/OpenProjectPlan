@@ -4,8 +4,30 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { authClient, isOAuthFlow } from "@/lib/auth-client";
+import type { Translator } from "@/lib/i18n/translator";
+import { saveLocaleAction } from "@/server/actions/account-actions";
+import { useLocale, useT } from "./i18n-provider";
 import { Button } from "./ui/button";
 import { Field, Input } from "./ui/form";
+
+/** Better Auth's error codes, in the visitor's language. */
+function authErrorMessage(t: Translator["t"], error: { code?: string; message?: string }, fallback: string): string {
+  switch (error.code) {
+    case "INVALID_EMAIL_OR_PASSWORD":
+    case "INVALID_PASSWORD":
+    case "INVALID_EMAIL":
+      return t("That email and password don't match. Check them and try again.");
+    case "USER_ALREADY_EXISTS":
+    case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
+      return t("There's already an account with that email. Sign in instead.");
+    case "PASSWORD_TOO_SHORT":
+      return t("Use at least 8 characters for your password.");
+    case "PASSWORD_TOO_LONG":
+      return t("That password is too long.");
+    default:
+      return error.message ? t(error.message) : fallback;
+  }
+}
 
 function safeNext(value: string | null): string {
   if (!value || !value.startsWith("/") || value.startsWith("//")) return "/dashboard";
@@ -22,6 +44,7 @@ function ErrorText({ message }: { message: string | null }) {
 }
 
 export function SignInForm() {
+  const { t } = useT();
   const params = useSearchParams();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +62,7 @@ export function SignInForm() {
         password: String(form.get("password") ?? ""),
       });
       if (error) {
-        setError(error.message ?? "We couldn't sign you in. Check your email and password.");
+        setError(authErrorMessage(t, error, t("We couldn't sign you in. Check your email and password.")));
         return;
       }
       // During an AI-app sign-in, Better Auth redirects on to the consent step.
@@ -52,19 +75,19 @@ export function SignInForm() {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <ErrorText message={error} />
-      <Field label="Email" htmlFor="email">
+      <Field label={t("Email")} htmlFor="email">
         <Input id="email" name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" required />
       </Field>
-      <Field label="Password" htmlFor="password">
+      <Field label={t("Password")} htmlFor="password">
         <Input id="password" name="password" type="password" autoComplete="current-password" required minLength={8} />
       </Field>
       <Button type="submit" size="lg" disabled={pending}>
-        {pending ? "Signing in…" : "Sign in"}
+        {pending ? t("Signing in…") : t("Sign in")}
       </Button>
       <p className="text-center text-[0.95rem] text-muted-foreground">
-        New here?{" "}
+        {t("New here?")}{" "}
         <Link href={`/sign-up${query ? `?${query}` : ""}`} className="inline-flex min-h-10 items-center font-bold text-primary hover:underline">
-          Create a free account
+          {t("Create a free account")}
         </Link>
       </p>
     </form>
@@ -72,6 +95,8 @@ export function SignInForm() {
 }
 
 export function SignUpForm() {
+  const { t } = useT();
+  const locale = useLocale();
   const params = useSearchParams();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -90,9 +115,11 @@ export function SignUpForm() {
         password: String(form.get("password") ?? ""),
       });
       if (error) {
-        setError(error.message ?? "We couldn't create your account.");
+        setError(authErrorMessage(t, error, t("We couldn't create your account.")));
         return;
       }
+      // Remember the language they signed up in.
+      await saveLocaleAction(locale).catch(() => {});
       if (isOAuthFlow()) return;
       router.push(next);
       router.refresh();
@@ -102,22 +129,22 @@ export function SignUpForm() {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <ErrorText message={error} />
-      <Field label="Your name" htmlFor="name" hint="Shown on your proposals and comments.">
+      <Field label={t("Your name")} htmlFor="name" hint={t("Shown on your proposals and comments.")}>
         <Input id="name" name="name" autoComplete="name" required maxLength={80} />
       </Field>
-      <Field label="Email" htmlFor="email">
+      <Field label={t("Email")} htmlFor="email">
         <Input id="email" name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" required />
       </Field>
-      <Field label="Password" htmlFor="password" hint="At least 8 characters.">
+      <Field label={t("Password")} htmlFor="password" hint={t("At least 8 characters.")}>
         <Input id="password" name="password" type="password" autoComplete="new-password" required minLength={8} />
       </Field>
       <Button type="submit" size="lg" disabled={pending}>
-        {pending ? "Creating account…" : "Create account"}
+        {pending ? t("Creating account…") : t("Create account")}
       </Button>
       <p className="text-center text-[0.95rem] text-muted-foreground">
-        Already have an account?{" "}
+        {t("Already have an account?")}{" "}
         <Link href={`/sign-in${query ? `?${query}` : ""}`} className="inline-flex min-h-10 items-center font-bold text-primary hover:underline">
-          Sign in
+          {t("Sign in")}
         </Link>
       </p>
     </form>
@@ -125,6 +152,7 @@ export function SignUpForm() {
 }
 
 export function ConsentButtons() {
+  const { t } = useT();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -136,7 +164,7 @@ export function ConsentButtons() {
         body: { accept },
       });
       if (response.error) {
-        setError(response.error.message ?? "Something went wrong. Start the connection again from your AI app.");
+        setError(t("Something went wrong. Start the connection again from your AI app."));
         return;
       }
       if (response.data?.url) window.location.href = response.data.url;
@@ -148,10 +176,10 @@ export function ConsentButtons() {
       <ErrorText message={error} />
       <div className="flex flex-col gap-3 sm:flex-row">
         <Button size="lg" className="flex-1" disabled={pending} onClick={() => decide(true)}>
-          Allow access
+          {t("Allow access")}
         </Button>
         <Button size="lg" variant="outline" className="flex-1" disabled={pending} onClick={() => decide(false)}>
-          Deny
+          {t("Deny")}
         </Button>
       </div>
     </div>

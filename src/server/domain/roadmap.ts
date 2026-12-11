@@ -5,7 +5,7 @@ import { milestones, policyItems, tasks } from "../db/schema";
 import type { Ctx } from "./context";
 import { DomainError, parseInput } from "./errors";
 import { requirePermission } from "./permissions";
-import { loadProject, touchProject } from "./projects";
+import { loadProject, requestTranslationHook, touchProject } from "./projects";
 import { milestoneInput, policyItemInput, policyStatusInput, taskInput, taskStatusInput } from "./schemas";
 
 export type Milestone = typeof milestones.$inferSelect;
@@ -59,6 +59,7 @@ export async function addMilestone(ctx: Ctx, slug: string, rawInput: Record<stri
     })
     .returning();
   await touchProject(ctx.db, project.id);
+  await requestTranslationHook(ctx, project.id);
   return milestone;
 }
 
@@ -70,6 +71,7 @@ export async function deleteMilestone(ctx: Ctx, slug: string, milestoneId: strin
     .where(and(eq(milestones.id, milestoneId), eq(milestones.projectId, project.id)))
     .returning();
   if (removed.length === 0) throw new DomainError("not_found", "Milestone not found.");
+  await requestTranslationHook(ctx, project.id);
 }
 
 export async function addTask(ctx: Ctx, slug: string, rawInput: Record<string, unknown>) {
@@ -94,6 +96,7 @@ export async function addTask(ctx: Ctx, slug: string, rawInput: Record<string, u
     })
     .returning();
   await touchProject(ctx.db, project.id);
+  await requestTranslationHook(ctx, project.id);
   return task;
 }
 
@@ -119,6 +122,7 @@ export async function deleteTask(ctx: Ctx, slug: string, taskId: string) {
     .where(and(eq(tasks.id, taskId), eq(tasks.projectId, project.id)))
     .returning();
   if (removed.length === 0) throw new DomainError("not_found", "Task not found.");
+  await requestTranslationHook(ctx, project.id);
 }
 
 // ---------------------------------------------------------------------------
@@ -145,6 +149,7 @@ export async function addPolicyItem(ctx: Ctx, slug: string, rawInput: Record<str
     })
     .returning();
   await touchProject(ctx.db, project.id);
+  await requestTranslationHook(ctx, project.id);
   return item;
 }
 
@@ -169,6 +174,7 @@ export async function deletePolicyItem(ctx: Ctx, slug: string, itemId: string) {
     .where(and(eq(policyItems.id, itemId), eq(policyItems.projectId, project.id)))
     .returning();
   if (removed.length === 0) throw new DomainError("not_found", "Policy item not found.");
+  await requestTranslationHook(ctx, project.id);
 }
 
 /** The roadmap and policy tracker together, for one project the actor can see. */

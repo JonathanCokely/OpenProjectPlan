@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import type { PlanSection } from "@/lib/sections";
 import * as domain from "../domain";
 import { getCtx } from "../session";
-import { jsonField, runAction, type ActionResult } from "./result";
+import { done, jsonField, runAction, type ActionResult } from "./result";
 
 function text(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -52,7 +52,7 @@ export async function mergeProposalAction(
   );
   if (!result.ok) return result;
   refresh();
-  return { ok: true, message: "Merged. The plan is updated." };
+  return done("Merged. The plan is updated.");
 }
 
 export async function mergeWithEditsAction(
@@ -82,11 +82,11 @@ export async function rejectProposalAction(
   );
   if (!result.ok) return result;
   refresh();
-  return { ok: true, message: "Proposal declined." };
+  return done("Proposal declined.");
 }
 
 export async function withdrawProposalAction(slug: string, number: number): Promise<ActionResult> {
   const result = await runAction(async () => domain.withdrawProposal(await getCtx(), slug, number));
   if (result.ok) refresh();
-  return result.ok ? { ok: true, message: "Proposal withdrawn." } : result;
+  return result.ok ? done("Proposal withdrawn.") : result;
 }

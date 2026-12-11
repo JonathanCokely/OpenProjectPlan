@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import * as domain from "../domain";
 import { getCtx } from "../session";
-import { formFields, runAction, type ActionResult } from "./result";
+import { done, formFields, runAction, type ActionResult } from "./result";
 
 export async function toggleVoteAction(slug: string): Promise<ActionResult<{ voted: boolean; votes: number }>> {
   const result = await runAction(async () => domain.toggleVote(await getCtx(), slug));
@@ -26,7 +26,7 @@ export async function addCommentAction(
   );
   if (!result.ok) return result;
   refresh();
-  return { ok: true, message: "Comment posted." };
+  return done("Comment posted.");
 }
 
 export async function createPledgeAction(
@@ -43,7 +43,7 @@ export async function createPledgeAction(
   );
   if (!result.ok) return result;
   refresh();
-  return { ok: true, message: "Thank you! Your pledge is recorded. No money has been charged." };
+  return done("Thank you! Your pledge is recorded. No money has been charged.");
 }
 
 export async function setCommentHiddenAction(slug: string, commentId: string, hidden: boolean): Promise<ActionResult> {

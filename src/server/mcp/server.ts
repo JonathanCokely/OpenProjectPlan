@@ -10,13 +10,17 @@ import { registerFileTools } from "./tools/files";
 import { registerMetricsTools } from "./tools/metrics";
 import { registerProjectTools } from "./tools/projects";
 
-export const MCP_SERVER_VERSION = "0.2.0";
+export const MCP_SERVER_VERSION = "0.3.0";
 
 const INSTRUCTIONS = `${siteConfig.name} hosts community project plans (parks, housing, small businesses, infrastructure) for ${siteConfig.region.name}, ${siteConfig.region.city}. You act for the signed-in person and see what they can see, including private projects they belong to and members-only files.
 
 Finding things
 - search_projects (public) or list_my_projects (theirs) → get_project for an overview → get_plan (full text with section ids), get_plan_history, get_roadmap, get_discussion, list_proposals / get_proposal.
+- list_taxonomy gives the categories, stages, neighborhoods, and detail fields projects use; list_organizations and get_organization cover the groups that run projects.
 - Supporting documents and images: list_files, then read_file to read a PDF, Word, or text file, or to look at an image.
+- Languages: plans are written in English or Spanish. get_project and get_plan take language (en or es) to read the site's AI translation; propose changes against the original text.
+- Some project owners don't allow AI agents. Those projects don't appear at all, and some allow reading but not commenting, proposing, or adding files. Respect that; don't try to work around it.
+- Contact information neighbors share with organizers is never available through this connector.
 
 Reports, dashboards, and funding requests
 - Numbers: get_project_metrics (one project, with weekly activity), get_portfolio_metrics (all of the person's projects), get_community_metrics (public projects by neighborhood, category, and stage). Use only these numbers; don't estimate or invent figures. Pledges are promises, not collected money.

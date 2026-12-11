@@ -26,6 +26,18 @@ export const auth = betterAuth({
     autoSignIn: true,
     minPasswordLength: 8,
   },
+  user: {
+    // Profile fields people manage on /account. `input: false` keeps sign-up from setting them;
+    // the account page writes them through the domain layer.
+    additionalFields: {
+      locale: { type: "string", required: false, input: false },
+      bio: { type: "string", required: false, input: false },
+      neighborhood: { type: "string", required: false, input: false },
+    },
+    // No email provider is set up yet, so addresses aren't verified. Unverified addresses
+    // change at once; /account asks for the password first (see src/server/account.ts).
+    changeEmail: { enabled: true, updateEmailWithoutVerification: true },
+  },
   plugins: [
     // Guests can comment, upvote, and pledge without an account; their
     // activity follows them if they sign up later.

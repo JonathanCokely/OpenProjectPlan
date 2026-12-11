@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ProposalStatus } from "@/lib/constants";
 import {
@@ -12,13 +12,14 @@ import {
   type PlanSection,
   type SectionPatch,
 } from "@/lib/sections";
-import { documents, projectMembers, projects, proposals, user } from "../db/schema";
+import { documents, projects, proposals, user } from "../db/schema";
 import type { Ctx } from "./context";
 import { listComments } from "./engagement";
 import { DomainError, parseInput } from "./errors";
 import { permissionsFor, requireActor, requirePermission } from "./permissions";
 import { appendRevision, getHeadRevision, getPlanDocument, getRevisionById } from "./plan";
-import { loadProject, touchProject } from "./projects";
+import { audit } from "./audit";
+import { loadProject, maintainedProjectIds, requestTranslationHook, touchProject } from "./projects";
 import { createProposalInput, reviewNoteInput, type CreateProposalInput } from "./schemas";
 
 export type Proposal = typeof proposals.$inferSelect;
@@ -119,21 +120,12 @@ export async function listProposalsForActor(ctx: Ctx) {
     .where(eq(proposals.authorId, actor.userId))
     .orderBy(desc(proposals.createdAt))
     .limit(50);
-  const maintained = ctx.db
-    .select({ projectId: projectMembers.projectId })
-    .from(projectMembers)
-    .where(
-      and(
-        eq(projectMembers.userId, actor.userId),
-        or(eq(projectMembers.role, "owner"), eq(projectMembers.role, "maintainer")),
-      ),
-    );
   const toReview = await ctx.db
     .select(columns)
     .from(proposals)
     .innerJoin(user, eq(user.id, proposals.authorId))
     .innerJoin(projects, eq(projects.id, proposals.projectId))
-    .where(and(eq(proposals.status, "open"), inArray(proposals.projectId, maintained)))
+    .where(and(eq(proposals.status, "open"), sql`${proposals.projectId} in ${maintainedProjectIds(actor.userId)}`))
     .orderBy(desc(proposals.createdAt))
     .limit(50);
   return { authored, toReview };
@@ -145,7 +137,7 @@ async function findProposal(ctx: Ctx, projectId: string, number: number): Promis
     .from(proposals)
     .where(and(eq(proposals.projectId, projectId), eq(proposals.number, number)))
     .limit(1);
-  if (!proposal) throw new DomainError("not_found", `Proposal #${number} not found.`);
+  if (!proposal) throw new DomainError("not_found", "Proposal #{number} not found.", undefined, { number });
   return proposal;
 }
 
@@ -159,7 +151,7 @@ export async function getProposal(ctx: Ctx, slug: string, number: number) {
     .leftJoin(reviewer, eq(reviewer.id, proposals.reviewerId))
     .where(and(eq(proposals.projectId, loaded.project.id), eq(proposals.number, number)))
     .limit(1);
-  if (!row) throw new DomainError("not_found", `Proposal #${number} not found.`);
+  if (!row) throw new DomainError("not_found", "Proposal #{number} not found.", undefined, { number });
   const { proposal } = row;
 
   const [document] = await ctx.db.select().from(documents).where(eq(documents.id, proposal.documentId));
@@ -210,8 +202,8 @@ export async function mergeProposal(
       .from(proposals)
       .where(and(eq(proposals.projectId, project.id), eq(proposals.number, number)))
       .for("update");
-    if (!proposal) throw new DomainError("not_found", `Proposal #${number} not found.`);
-    if (proposal.status !== "open") throw new DomainError("conflict", `Proposal #${number} is already ${proposal.status}.`);
+    if (!proposal) throw new DomainError("not_found", "Proposal #{number} not found.", undefined, { number });
+    if (proposal.status !== "open") throw new DomainError("conflict", "Proposal #{number} was already closed.", undefined, { number });
 
     const [document] = await tx.select().from(documents).where(eq(documents.id, proposal.documentId)).for("update");
     const head = await getHeadRevision(tx, document);
@@ -261,6 +253,16 @@ export async function mergeProposal(
     return { proposal: updated, revision };
   });
   await touchProject(ctx.db, project.id);
+  await audit(ctx, {
+    action: "proposal.merged",
+    projectId: project.id,
+    projectTitle: project.title,
+    organizationId: project.organizationId,
+    targetType: "proposal",
+    targetId: result.proposal.id,
+    metadata: { number, title: result.proposal.title, modified: result.proposal.modifiedOnMerge, origin: result.proposal.origin },
+  });
+  await requestTranslationHook(ctx, project.id);
   return result;
 }
 
@@ -270,13 +272,22 @@ export async function rejectProposal(ctx: Ctx, slug: string, number: number, opt
   const actor = requireActor(ctx.actor);
   const note = parseInput(reviewNoteInput, options.note);
   const proposal = await findProposal(ctx, project.id, number);
-  if (proposal.status !== "open") throw new DomainError("conflict", `Proposal #${number} is already ${proposal.status}.`);
+  if (proposal.status !== "open") throw new DomainError("conflict", "Proposal #{number} was already closed.", undefined, { number });
   const [updated] = await ctx.db
     .update(proposals)
     .set({ status: "rejected", reviewerId: actor.userId, reviewNote: note ?? null, closedAt: new Date() })
     .where(and(eq(proposals.id, proposal.id), eq(proposals.status, "open")))
     .returning();
   if (!updated) throw new DomainError("conflict", "Someone reviewed this proposal first.");
+  await audit(ctx, {
+    action: "proposal.declined",
+    projectId: project.id,
+    projectTitle: project.title,
+    organizationId: project.organizationId,
+    targetType: "proposal",
+    targetId: updated.id,
+    metadata: { number, title: updated.title, origin: updated.origin },
+  });
   return updated;
 }
 
@@ -285,7 +296,7 @@ export async function withdrawProposal(ctx: Ctx, slug: string, number: number) {
   const actor = requireActor(ctx.actor);
   const proposal = await findProposal(ctx, project.id, number);
   if (proposal.authorId !== actor.userId) throw new DomainError("forbidden", "Only the author can withdraw a proposal.");
-  if (proposal.status !== "open") throw new DomainError("conflict", `Proposal #${number} is already ${proposal.status}.`);
+  if (proposal.status !== "open") throw new DomainError("conflict", "Proposal #{number} was already closed.", undefined, { number });
   const [updated] = await ctx.db
     .update(proposals)
     .set({ status: "withdrawn", closedAt: new Date() })

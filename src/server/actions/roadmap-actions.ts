@@ -4,13 +4,13 @@ import { refresh } from "next/cache";
 import type { PolicyStatus, TaskStatus } from "@/lib/constants";
 import * as domain from "../domain";
 import { getCtx } from "../session";
-import { formFields, runAction, type ActionResult } from "./result";
+import { done, formFields, runAction, type ActionResult } from "./result";
 
 async function mutate(work: () => Promise<unknown>, message?: string): Promise<ActionResult> {
   const result = await runAction(work);
   if (!result.ok) return result;
   refresh();
-  return { ok: true, message };
+  return message ? done(message) : { ok: true };
 }
 
 export async function addMilestoneAction(slug: string, _previous: ActionResult | null, formData: FormData) {

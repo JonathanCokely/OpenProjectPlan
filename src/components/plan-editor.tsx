@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { newSectionId, type PlanSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
+import { useT } from "./i18n-provider";
 import { MarkdownEditor } from "./markdown-editor";
 import { Button } from "./ui/button";
 import { Input } from "./ui/form";
@@ -21,6 +22,7 @@ export function PlanEditor({
   name?: string;
   conflictIds?: string[];
 }) {
+  const { t } = useT();
   const [sections, setSections] = useState<PlanSection[]>(initialSections);
   const conflicts = new Set(conflictIds);
 
@@ -40,14 +42,14 @@ export function PlanEditor({
 
   function remove(id: string) {
     const section = sections.find((s) => s.id === id);
-    if (section?.body && !window.confirm(`Remove the "${section.title}" section?`)) return;
+    if (section?.body && !window.confirm(t("Remove the “{title}” section?", { title: section.title }))) return;
     setSections((current) => current.filter((s) => s.id !== id));
   }
 
   function addAfter(index: number) {
     setSections((current) => {
       const next = [...current];
-      next.splice(index + 1, 0, { id: newSectionId(), title: "New section", body: "" });
+      next.splice(index + 1, 0, { id: newSectionId(), title: t("New section"), body: "" });
       return next;
     });
   }
@@ -60,13 +62,13 @@ export function PlanEditor({
         // Rendered twice: beside the title on wide screens, under the editor on phones.
         const controls = (
           <>
-            <Button variant="ghost" size="icon" aria-label="Move section up" disabled={index === 0} onClick={() => move(index, -1)}>
+            <Button variant="ghost" size="icon" aria-label={t("Move section up")} disabled={index === 0} onClick={() => move(index, -1)}>
               <ArrowUp />
             </Button>
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Move section down"
+              aria-label={t("Move section down")}
               disabled={index === sections.length - 1}
               onClick={() => move(index, 1)}
             >
@@ -75,7 +77,7 @@ export function PlanEditor({
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Remove section"
+              aria-label={t("Remove section")}
               disabled={sections.length === 1}
               onClick={() => remove(section.id)}
               className="hover:bg-danger-soft hover:text-danger"
@@ -92,7 +94,7 @@ export function PlanEditor({
             {inConflict ? (
               <p className="mb-3 flex items-start gap-2 text-sm font-semibold text-support-ink">
                 <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                Both the current plan and the proposal changed this section. Keep the right parts and delete the ⚠ marker lines.
+                {t("Both the current plan and the proposal changed this section. Keep the right parts and delete the ⚠ marker lines.")}
               </p>
             ) : null}
             <div className="flex items-center gap-2">
@@ -102,7 +104,7 @@ export function PlanEditor({
               <Input
                 value={section.title}
                 onChange={(event) => update(section.id, { title: event.target.value })}
-                aria-label={`Section ${index + 1} title`}
+                aria-label={t("Section {number} title", { number: index + 1 })}
                 className="font-bold"
                 maxLength={160}
               />
@@ -112,12 +114,12 @@ export function PlanEditor({
               <MarkdownEditor
                 value={section.body}
                 onChange={(body) => update(section.id, { body })}
-                label={`${section.title} content`}
+                label={t("{title} content", { title: section.title })}
                 highlight={inConflict}
               />
               <div className="mt-1 flex items-center justify-between gap-2">
                 <Button variant="link" size="sm" className="px-1" onClick={() => addAfter(index)}>
-                  <Plus /> Add a section below
+                  <Plus /> {t("Add a section below")}
                 </Button>
                 <div className="flex items-center sm:hidden">{controls}</div>
               </div>

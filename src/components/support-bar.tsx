@@ -4,6 +4,7 @@ import { HandHeart, X } from "lucide-react";
 import { useId, useRef } from "react";
 import type { ActionResult } from "@/server/actions/result";
 import { PledgeForm, VoteButton } from "./forms";
+import { useT } from "./i18n-provider";
 import { Button } from "./ui/button";
 
 type FormAction = (previous: ActionResult | null, formData: FormData) => Promise<ActionResult>;
@@ -26,6 +27,7 @@ export function SupportBar({
   hasVoted: boolean;
   projectTitle: string;
 }) {
+  const { t } = useT();
   const sheetRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -38,7 +40,7 @@ export function SupportBar({
       <div className="flex gap-3">
         <VoteButton action={voteAction} votes={votes} hasVoted={hasVoted} compact className="flex-1" />
         <Button variant="support" size="lg" className="flex-1 px-3" onClick={() => sheetRef.current?.showModal()}>
-          <HandHeart aria-hidden /> Pledge
+          <HandHeart aria-hidden /> {t("Pledge")}
         </Button>
       </div>
 
@@ -54,14 +56,14 @@ export function SupportBar({
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-card px-5 py-4">
           <div>
             <h2 id={titleId} className="text-xl font-extrabold">
-              Pledge money, time, or help
+              {t("Pledge money, time, or help")}
             </h2>
             <p className="mt-0.5 text-sm text-muted-foreground">{projectTitle}</p>
           </div>
           <button
             type="button"
             onClick={close}
-            aria-label="Close"
+            aria-label={t("Close")}
             className="-mt-1.5 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-ink"
           >
             <X className="size-6" aria-hidden />

@@ -6,6 +6,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { Bold, Heading3, Italic, Link2, List, ListOrdered, Quote, Redo2, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { useT } from "./i18n-provider";
 
 function ToolbarButton({
   label,
@@ -40,6 +41,7 @@ function ToolbarButton({
 }
 
 function Toolbar({ editor }: { editor: Editor }) {
+  const { t } = useT();
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -60,7 +62,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       editor.chain().focus().unsetLink().run();
       return;
     }
-    const url = window.prompt("Link address (https://…)");
+    const url = window.prompt(t("Link address (https://…)"));
     if (!url) return;
     const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
     editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
@@ -70,34 +72,34 @@ function Toolbar({ editor }: { editor: Editor }) {
     <div
       className="chip-scroller items-center gap-0.5 border-b border-line bg-paper/60 py-1 pr-8 pl-1 [scroll-snap-type:none] sm:flex-wrap sm:px-1 sm:[mask-image:none]"
       role="toolbar"
-      aria-label="Formatting"
+      aria-label={t("Formatting")}
     >
-      <ToolbarButton label="Bold" active={state.bold} onClick={() => editor.chain().focus().toggleBold().run()}>
+      <ToolbarButton label={t("Bold")} active={state.bold} onClick={() => editor.chain().focus().toggleBold().run()}>
         <Bold />
       </ToolbarButton>
-      <ToolbarButton label="Italic" active={state.italic} onClick={() => editor.chain().focus().toggleItalic().run()}>
+      <ToolbarButton label={t("Italic")} active={state.italic} onClick={() => editor.chain().focus().toggleItalic().run()}>
         <Italic />
       </ToolbarButton>
-      <ToolbarButton label="Subheading" active={state.heading} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
+      <ToolbarButton label={t("Subheading")} active={state.heading} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
         <Heading3 />
       </ToolbarButton>
-      <ToolbarButton label="Bulleted list" active={state.bullet} onClick={() => editor.chain().focus().toggleBulletList().run()}>
+      <ToolbarButton label={t("Bulleted list")} active={state.bullet} onClick={() => editor.chain().focus().toggleBulletList().run()}>
         <List />
       </ToolbarButton>
-      <ToolbarButton label="Numbered list" active={state.ordered} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
+      <ToolbarButton label={t("Numbered list")} active={state.ordered} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
         <ListOrdered />
       </ToolbarButton>
-      <ToolbarButton label="Quote" active={state.quote} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
+      <ToolbarButton label={t("Quote")} active={state.quote} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
         <Quote />
       </ToolbarButton>
-      <ToolbarButton label={state.link ? "Remove link" : "Add link"} active={state.link} onClick={toggleLink}>
+      <ToolbarButton label={state.link ? t("Remove link") : t("Add link")} active={state.link} onClick={toggleLink}>
         <Link2 />
       </ToolbarButton>
       <span className="mx-1 h-5 w-px shrink-0 bg-line-strong" aria-hidden />
-      <ToolbarButton label="Undo" disabled={!state.canUndo} onClick={() => editor.chain().focus().undo().run()}>
+      <ToolbarButton label={t("Undo")} disabled={!state.canUndo} onClick={() => editor.chain().focus().undo().run()}>
         <Undo2 />
       </ToolbarButton>
-      <ToolbarButton label="Redo" disabled={!state.canRedo} onClick={() => editor.chain().focus().redo().run()}>
+      <ToolbarButton label={t("Redo")} disabled={!state.canRedo} onClick={() => editor.chain().focus().redo().run()}>
         <Redo2 />
       </ToolbarButton>
     </div>

@@ -173,4 +173,29 @@ export const env = {
     /** Total storage per project, counting files waiting for review. */
     projectQuotaBytes: megabytes("PROJECT_STORAGE_QUOTA_MB", 500),
   },
+
+  /**
+   * People who can open the site admin console (/admin): approve new categories,
+   * stages, neighborhoods, and detail fields; see organizations, people, activity,
+   * and translations. Comma-separated email addresses.
+   */
+  siteAdminEmails: parseList(process.env.SITE_ADMIN_EMAILS).map((email) => email.toLowerCase()),
+
+  /**
+   * The AI agent that keeps Spanish (and English) versions of project plans. Without an
+   * API key, pages show the plan in the language it was written in.
+   */
+  translation: {
+    apiKey: process.env.ANTHROPIC_API_KEY?.trim() || undefined,
+    model: process.env.TRANSLATION_MODEL?.trim() || "claude-sonnet-5-5",
+    /** Effort for the translation model: low keeps it quick and inexpensive. */
+    effort: process.env.TRANSLATION_EFFORT?.trim() || "low",
+  },
 };
+
+function parseList(value: string | undefined): string[] {
+  return (value ?? "")
+    .split(/[,\s]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}

@@ -10,18 +10,27 @@ export type Greeting = {
   dir?: "ltr" | "rtl";
 };
 
+/**
+ * Marks text here for translation: pages show it through `t()`, and `npm run i18n:check`
+ * finds it, so the Spanish goes in src/lib/i18n/messages/es.ts like any other text.
+ */
+const msg = (text: string) => text;
+
 export const siteConfig = {
   name: "OpenProjectPlan",
-  tagline: "Plan community projects in the open.",
-  description:
+  tagline: msg("Plan community projects in the open."),
+  description: msg(
     "Neighbors draft, improve, and rally support for community infrastructure and business plans — with proposals, reviews, and a full history, like GitHub for civic projects.",
+  ),
 
   /** The community this instance is built for. */
   region: {
-    name: "Historic Northeast",
-    shortName: "the Northeast",
+    name: msg("Historic Northeast"),
+    shortName: msg("the Northeast"),
     city: "Kansas City",
     state: "Missouri",
+    /** Dates and times on the site are shown in the community's time zone, wherever the server runs. */
+    timeZone: "America/Chicago",
     /** Suggested in the project form and offered as quick filters on the home page. */
     neighborhoods: [
       "Pendleton Heights",

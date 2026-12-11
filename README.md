@@ -11,6 +11,13 @@ instead of code:
 - **Roadmap and policy tracker**: milestones, tasks, and the laws, permits, and decisions a project depends on.
 - **Documents and images**: renderings, photos, budgets, letters, and studies, in private object storage (Cloudflare R2 or any S3-compatible service). Photos lose their EXIF/location data, PDFs and Word files are searchable, and neighbors' uploads wait for a maintainer. Images lead the project's overview page.
 - **MCP server**: people connect their AI assistant (Claude, ChatGPT, Cursor, Claude Code, etc.) to read projects and files, pull numbers for reports and dashboards, write funding requests, and file proposals and documents. Agents never change a plan or share a file directly, and everything they write is labeled as AI-made.
+- **AI-agent controls per project**: owners choose "read and suggest", "read only", or "no AI agents". "No AI agents" hides the project from the MCP connector and turns away AI crawlers that identify themselves (pages also send `noai` and robots.txt lists them).
+- **English and Spanish**: the whole interface is translated, and an AI agent keeps a Spanish (or English) copy of each plan after every change, cached per section so only what changed is re-translated. Translations are labeled, with a link to the original.
+- **Get involved**: visitors share their name, email or phone, and how they'd like to help with a project's organizers. Only the team sees it (never AI agents), in a contacts inbox with status, notes, and CSV download.
+- **Accounts**: profile, language, email and password, devices you're signed in on, connected AI apps (disconnect any time), a download of your data, and closing the account.
+- **Organizations**: neighborhood associations, nonprofits, businesses, and city teams run projects together, with owner/admin/member roles, invitation links, default policies for new projects (visibility, AI-agent access), and their own lists.
+- **Codified project details**: categories, stages, neighborhoods, and extra detail fields (like council district or parcel number) are lists people can add to while creating a project. New names work right away on that project and join everyone's list once a site admin (or the organization's admins, for its own lists) approves them.
+- **Enterprise basics**: an activity log for every project and organization (CSV download), full JSON exports, project transfers, and a site admin console (`/admin`) for shared lists, organizations, people, site-wide activity, and translations.
 
 > Branding, region, neighborhoods, and welcome greetings are configured in one place: `src/lib/site.ts`.
 
@@ -44,8 +51,10 @@ npm run seed
 
 Sign in with either sample account using password `sample-password-123`:
 
-- `organizer@example.com` (project owner)
-- `neighbor@example.com` (community contributor)
+- `organizer@example.com` (project owner, and owner of the sample organization)
+- `neighbor@example.com` (community contributor, and a member of the organization)
+
+To try the site admin console at `/admin`, add `SITE_ADMIN_EMAILS=organizer@example.com` to `.env.local`. With `ANTHROPIC_API_KEY` set, the seed also translates the sample projects into Spanish.
 
 Re-running `npm run seed` is safe and adds sample files if they are missing.
 
@@ -74,7 +83,11 @@ All environment variables are optional in local development. See `.env.example` 
 | `LOCAL_STORAGE_DIR` | No | Local upload folder when using `local` storage (default: `.data/uploads`). |
 | `UPLOAD_MAX_MB` | No | Max single file size in MB (default: `25`). |
 | `PROJECT_STORAGE_QUOTA_MB` | No | Max total storage per project in MB (default: `500`). |
-| `CRON_SECRET` | Recommended | Bearer token for `/api/cron/cleanup-uploads` (daily cleanup of unfinished uploads via `vercel.json`). Generate with `openssl rand -hex 32`. |
+| `CRON_SECRET` | Recommended | Bearer token for the daily jobs in `vercel.json`: `/api/cron/cleanup-uploads` (unfinished uploads) and `/api/cron/translations` (finishes translations cut short). Generate with `openssl rand -hex 32`. |
+| `SITE_ADMIN_EMAILS` | Recommended | Comma-separated sign-in emails of site admins, who get `/admin` and approve new categories, stages, neighborhoods, and detail fields. |
+| `ANTHROPIC_API_KEY` | For translation | Turns on the AI translation of plans (English ⇄ Spanish). Without it, plans are shown as written. |
+| `TRANSLATION_MODEL` | No | Claude model for translation (default: `claude-sonnet-5-5`). |
+| `TRANSLATION_EFFORT` | No | Effort for translation: `low` (default), `medium`, or `high`. |
 
 ## Scripts
 
@@ -91,7 +104,8 @@ All environment variables are optional in local development. See `.env.example` 
 | `npm run db:migrate` | Apply SQL migrations in `drizzle/` to the app's database: `DATABASE_URL` from the shell, `.env.local`, or `.env`, otherwise the embedded one. Prints which database first |
 | `npm run db:studio` | Open Drizzle Studio to browse the database |
 | `npm run auth:generate` | Regenerate Better Auth schema (`src/server/db/auth-schema.ts`) after changing auth plugins |
-| `npm run seed` | Load the sample project, accounts, and files (local databases only) |
+| `npm run seed` | Load the sample project, organization, accounts, and files (local databases only) |
+| `npm run i18n:check` | List interface text that has no Spanish translation yet (`-- --unused` also lists leftovers) |
 
 ## How it's built
 
@@ -115,11 +129,15 @@ whether a person clicks a button or an AI agent calls a tool.
 
 ```
 src/
-  app/                 pages, layouts, and route handlers (/api/auth, /api/mcp, /api/cron, /api/storage)
+  app/[lang]/          pages and layouts, once per language (en, es); src/proxy.ts picks the language
+  app/                 route handlers (/api/auth, /api/mcp, /api/cron, /api/export, /api/storage, /files), robots.txt
   components/          UI (plan editor, diff view, forms, badges, brand components)
   lib/                 shared helpers; lib/sections.ts holds diff, merge, and patch logic; lib/site.ts holds site config
+  lib/i18n/            interface languages: locales, the translator, and the Spanish catalog (messages/es.ts)
   server/
-    domain/            the shared domain layer: projects, plan, proposals, support, roadmap, files, metrics
+    domain/            the shared domain layer: projects, plan, proposals, support, roadmap, files, metrics,
+                       organizations, lists (taxonomy), contacts, translations, accounts, exports, audit log
+    translation/       the AI translator for plans (Claude Messages API with structured output)
     actions/           Server Actions: thin wrappers around the domain layer
     mcp/               MCP tools, prompts, and resources: thin wrappers around the domain layer
     storage/           private object storage (S3/R2, local disk, in-memory for tests)
@@ -160,19 +178,29 @@ Visit `/connect-ai` in the running app for the full list of available tools, rea
    - `BETTER_AUTH_URL` (your production URL with no path, e.g. `https://openprojectplan.org`; not the Neon Auth URL)
    - `R2_ACCOUNT_ID`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
    - `CRON_SECRET` (`openssl rand -hex 32`)
+   - `SITE_ADMIN_EMAILS` (your own sign-in email, at least)
+   - `ANTHROPIC_API_KEY` (optional, for Spanish/English translations of plans)
 5. **Deploy**: Every production build applies pending migrations in `drizzle/` before the new code goes live (`scripts/migrate.ts`, through `npm run build`). A new database gets its tables on the first deploy, and later schema changes ship with the commit that adds them. If a migration fails, the build stops and Vercel keeps serving the last successful deployment. Vercel's free Hobby plan is for non-commercial use; move to Pro once running commercially.
 
 Preview deployments skip migrations, because they share the production database unless Neon gives each preview its own branch. If you turn that on, set `MIGRATE_ON_BUILD=true` for the Preview environment (along with `BETTER_AUTH_SECRET`, which previews also need). To migrate by hand, run `DATABASE_URL="<neon url>" npm run db:migrate`.
 
+## Languages
+
+The interface is written in English in the code and looked up in a catalog for Spanish ("gettext style"): `t("Browse projects")` on the server (`await getT()`) or in client components (`useT()`). Placeholders use braces, `t("Join {name}", { name })`; `tn(count, one, other)` picks a plural; `rich("Use <b>Edit plan</b>", { b })` renders tags. Add new text in English, then run `npm run i18n:check` and add its Spanish to `src/lib/i18n/messages/es.ts`; `npm test` fails while any string is missing a translation.
+
+Addresses don't change with the language: `src/proxy.ts` serves `/p/maple` in the visitor's language from a cookie (or the browser's language on a first visit). `?lang=es` switches languages, and `/es/p/maple` is a shareable Spanish link.
+
+Plans themselves are translated by an AI agent (`src/server/domain/translations.ts`) right after each change, in the background. Each piece of text is cached with a hash of its source, so an edit only re-translates what changed, and readers see the original for anything not translated yet. Owners can turn this off per project (for plans that shouldn't be sent to an AI service).
+
 ## What's next
 
-Milestone 1 covered the core loop; files and the expanded MCP connector came next. Planned:
+Milestone 1 covered the core loop; files and the expanded MCP connector came next, then languages, organizations, and the enterprise basics. Planned:
 
 1. **Diagrams**: Excalidraw sketches and Mermaid flowcharts inside plan sections, and images from the project's files placed inside plan sections.
 2. **Charts in the app**: the metrics behind the MCP dashboard tools, drawn on the project page and the dashboard.
 3. **Map discovery**: PostGIS + MapLibre, "projects near me", and neighborhood pages.
-4. **Teams**: organizations (neighborhood associations, CDCs), maintainer invitations.
-5. **Notifications**: email via Resend for new proposals, files to review, reviews, and comments.
+4. **Single sign-on**: SAML/OIDC for city departments and larger organizations.
+5. **Notifications**: email via Resend for new proposals, files to review, reviews, comments, invitations, and new contacts.
 6. **Trust and safety**: bot checks (Cloudflare Turnstile), virus scanning for uploads, and moderation tools for guest posts.
 7. **Sharing**: generated social images, printable/PDF plan export, and an MCP Apps card so the overview renders inside AI chats.
 8. **Payments, later**: donation/rewards pledges through Stripe Connect. Investment-style raises must go through an SEC/FINRA-registered funding portal, so link out to one instead.

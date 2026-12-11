@@ -2,9 +2,10 @@
 import { Clock, Download, FileImage, FileJson, FileSpreadsheet, FileText, Lock, Presentation, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { formatBytes, type FileKind } from "@/lib/files";
-import { displayName, formatDate } from "@/lib/format";
+import type { Translator } from "@/lib/i18n/translator";
 import { cn } from "@/lib/utils";
 import type { FileView } from "@/server/domain";
+import { getT } from "@/server/i18n";
 import { AgentBadge, Badge } from "./badges";
 
 const KIND_ICONS: Record<FileKind, LucideIcon> = {
@@ -22,18 +23,20 @@ export function FileKindIcon({ kind, className }: { kind: FileKind; className?: 
   return <Icon className={cn("size-5 shrink-0", className)} aria-hidden />;
 }
 
-export function MembersOnlyBadge() {
+export async function MembersOnlyBadge() {
+  const { t } = await getT();
   return (
     <Badge className="border-ink/20 bg-muted text-ink">
-      <Lock aria-hidden /> Members only
+      <Lock aria-hidden /> {t("Members only")}
     </Badge>
   );
 }
 
-export function WaitingForReviewBadge() {
+export async function WaitingForReviewBadge() {
+  const { t } = await getT();
   return (
     <Badge className="border-info-line bg-info-soft text-info">
-      <Clock aria-hidden /> Waiting for review
+      <Clock aria-hidden /> {t("Waiting for review")}
     </Badge>
   );
 }
@@ -48,15 +51,16 @@ export function FileBadges({ file, className }: { file: FileView; className?: st
   return <div className={cn("flex flex-wrap items-center gap-1.5", className)}>{badges}</div>;
 }
 
-export function fileMeta(file: FileView): string {
-  const parts = [file.typeLabel, formatBytes(file.sizeBytes)];
-  if (file.pageCount) parts.push(file.pageCount === 1 ? "1 page" : `${file.pageCount} pages`);
+export function fileMeta(file: FileView, { t, tn }: Pick<Translator, "t" | "tn">): string {
+  const parts = [t(file.typeLabel), formatBytes(file.sizeBytes)];
+  if (file.pageCount) parts.push(tn(file.pageCount, "{count} page", "{count} pages"));
   if (file.width && file.height) parts.push(`${file.width} × ${file.height}`);
   return parts.join(" · ");
 }
 
 /** Image thumbnails in a grid; each opens the image's page. */
-export function ImageGrid({ files, className }: { files: FileView[]; className?: string }) {
+export async function ImageGrid({ files, className }: { files: FileView[]; className?: string }) {
+  const { t } = await getT();
   return (
     <ul className={cn("grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4", className)}>
       {files.map((file) => (
@@ -78,7 +82,7 @@ export function ImageGrid({ files, className }: { files: FileView[]; className?:
             </span>
             <span className="flex flex-col gap-1 px-3 pt-2.5 pb-3">
               <span className="line-clamp-2 text-[0.95rem] leading-snug font-bold">{file.title}</span>
-              <span className="text-sm text-muted-foreground">{file.categoryLabel}</span>
+              <span className="text-sm text-muted-foreground">{t(file.categoryLabel)}</span>
               <FileBadges file={file} className="mt-0.5" />
             </span>
           </Link>
@@ -89,7 +93,9 @@ export function ImageGrid({ files, className }: { files: FileView[]; className?:
 }
 
 /** Documents as rows: what it is, who added it, and a direct download. */
-export function DocumentList({ files, compact = false }: { files: FileView[]; compact?: boolean }) {
+export async function DocumentList({ files, compact = false }: { files: FileView[]; compact?: boolean }) {
+  const translator = await getT();
+  const { t, date } = translator;
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-card">
       {files.map((file) => (
@@ -101,11 +107,11 @@ export function DocumentList({ files, compact = false }: { files: FileView[]; co
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="text-[1rem] leading-snug font-bold break-words">{file.title}</span>
               <span className="text-sm text-muted-foreground">
-                {compact ? file.categoryLabel : `${file.categoryLabel} · ${fileMeta(file)}`}
+                {compact ? t(file.categoryLabel) : `${t(file.categoryLabel)} · ${fileMeta(file, translator)}`}
               </span>
               {compact ? null : (
                 <span className="text-sm text-muted-foreground">
-                  Added by {displayName(file.uploaderName)} on {formatDate(file.createdAt)}
+                  {t("Added by {name} on {date}", { name: file.uploaderName?.trim() || t("Someone"), date: date(file.createdAt) })}
                 </span>
               )}
               <FileBadges file={file} className="mt-1" />
@@ -114,8 +120,8 @@ export function DocumentList({ files, compact = false }: { files: FileView[]; co
           <a
             href={`${file.url}?download=1`}
             className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-ink"
-            aria-label={`Download ${file.title}`}
-            title="Download"
+            aria-label={t("Download {title}", { title: file.title })}
+            title={t("Download")}
           >
             <Download className="size-5" aria-hidden />
           </a>
@@ -126,18 +132,19 @@ export function DocumentList({ files, compact = false }: { files: FileView[]; co
 }
 
 /** The overview page's picture of the project: the lead image large, a few more beside it. */
-export function OverviewGallery({ images, total, slug }: { images: FileView[]; total: number; slug: string }) {
+export async function OverviewGallery({ images, total, slug }: { images: FileView[]; total: number; slug: string }) {
   if (images.length === 0) return null;
+  const { t } = await getT();
   const [lead, ...rest] = images;
   const others = rest.slice(0, 4);
   return (
     <section aria-labelledby="gallery-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="gallery-heading" className="text-2xl font-extrabold tracking-tight sm:text-[1.75rem]">
-          Renderings and photos
+          {t("Renderings and photos")}
         </h2>
         <Link href={`/p/${slug}/files`} className="flex min-h-10 items-center text-sm font-bold text-primary hover:underline">
-          {total > images.length ? `See all ${total}` : "All files"}
+          {total > images.length ? t("See all {count}", { count: total }) : t("All files")}
         </Link>
       </div>
       <div className={cn("mt-4 grid gap-3", others.length > 0 && "sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>

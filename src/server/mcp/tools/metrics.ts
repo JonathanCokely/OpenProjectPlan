@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { MEMBER_ROLES, PROJECT_CATEGORIES, PROJECT_STAGES, PROJECT_VISIBILITIES } from "@/lib/constants";
+import { PROJECT_VISIBILITIES } from "@/lib/constants";
 import { getCommunityMetrics, getPortfolioMetrics, getProjectMetrics, type Ctx } from "../../domain";
 import { projectUrl, run, structured } from "../helpers";
 
@@ -14,8 +14,8 @@ export const projectMetricsOutput = z.object({
   project: z.object({
     slug: z.string(),
     title: z.string(),
-    stage: z.enum(PROJECT_STAGES),
-    category: z.enum(PROJECT_CATEGORIES),
+    stage: z.string(),
+    category: z.string(),
     visibility: z.enum(PROJECT_VISIBILITIES),
     neighborhood: z.string().nullable(),
     city: z.string().nullable(),
@@ -78,10 +78,10 @@ export const portfolioMetricsOutput = z.object({
     z.object({
       slug: z.string(),
       title: z.string(),
-      role: z.enum(MEMBER_ROLES),
+      role: z.string().nullable().describe("Your role on the team, or your organization role"),
       visibility: z.enum(PROJECT_VISIBILITIES),
-      stage: z.enum(PROJECT_STAGES),
-      category: z.enum(PROJECT_CATEGORIES),
+      stage: z.string(),
+      category: z.string(),
       neighborhood: z.string().nullable(),
       supporters: n,
       pledgedUsd: n,
@@ -104,8 +104,8 @@ const communityProject = z.object({
   slug: z.string(),
   title: z.string(),
   neighborhood: z.string().nullable(),
-  stage: z.enum(PROJECT_STAGES),
-  category: z.enum(PROJECT_CATEGORIES),
+  stage: z.string(),
+  category: z.string(),
   supporters: n,
   pledgedUsd: n,
   fundingGoalUsd: nullableNumber,
@@ -118,8 +118,8 @@ export const communityMetricsOutput = z.object({
   notes: z.string(),
   filter: z.object({ neighborhood: z.string().nullable(), city: z.string().nullable() }),
   totals: z.object({ projects: n, supporters: n, pledgedUsd: n, fundingGoalUsd: n, volunteerHours: n, openProposals: n }),
-  byStage: z.array(z.object({ stage: z.enum(PROJECT_STAGES), label: z.string(), projects: n })),
-  byCategory: z.array(z.object({ category: z.enum(PROJECT_CATEGORIES), label: z.string(), projects: n })),
+  byStage: z.array(z.object({ stage: z.string(), label: z.string(), projects: n })),
+  byCategory: z.array(z.object({ category: z.string(), label: z.string(), projects: n })),
   byNeighborhood: z.array(z.object({ neighborhood: z.string(), projects: n, supporters: n, pledgedUsd: n })),
   mostSupported: z.array(communityProject),
   recentlyActive: z.array(communityProject),

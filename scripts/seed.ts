@@ -1,7 +1,7 @@
 /**
- * Loads a sample project so there's something to click through locally.
+ * Loads a sample project and organization so there's something to click through locally.
  *   npm run seed
- * Safe to re-run: it skips accounts and the project if they already exist.
+ * Safe to re-run: it skips accounts, the organization, and the project if they already exist.
  * Uses the same database as `npm run dev` (DATABASE_URL from the shell, .env.local, or .env;
  * otherwise the embedded one), and refuses hosted databases: see refuseHostedDatabase().
  */
@@ -10,24 +10,31 @@ import { eq } from "drizzle-orm";
 import { auth } from "@/server/auth";
 import { db, ensureDatabaseReady, getConnection } from "@/server/db";
 import { describeDatabase, isLocalDatabase } from "@/server/db/connection-string";
-import { projectFiles, projects, user } from "@/server/db/schema";
+import { organizations, projectFiles, projects, taxonomyTerms, user } from "@/server/db/schema";
 import {
+  acceptInvitation,
   addComment,
   addMilestone,
   addPolicyItem,
   addTask,
+  createInvitation,
+  createOrganization,
   createPledge,
   createProject,
   createProposal,
+  createTerm,
   getPlan,
   mergeProposal,
+  runPendingTranslations,
   saveRevision,
   setTaskStatus,
+  submitContact,
   uploadFileContent,
   isDomainError,
   type Actor,
   type Ctx,
 } from "@/server/domain";
+import { getMachineTranslator } from "@/server/translation";
 import { conceptRendering, lotToday, simplePdf, sitePlan } from "./sample-files";
 
 const PASSWORD = "sample-password-123";
@@ -130,6 +137,49 @@ async function addSampleFiles(asOwner: Ctx, asNeighbor: Ctx, slug: string) {
   }
 }
 
+/** Two detail fields everyone can use, added the way a site admin would add them. */
+async function addSampleDetailFields(owner: Actor) {
+  const [existing] = await db.select({ id: taxonomyTerms.id }).from(taxonomyTerms).where(eq(taxonomyTerms.key, "council-district")).limit(1);
+  if (existing) return;
+  const asSiteAdmin: Ctx = { db, actor: { ...owner, isSiteAdmin: true } };
+  await createTerm(asSiteAdmin, {
+    kind: "detail",
+    label: "Council district",
+    labelEs: "Distrito del concejo",
+    fieldType: "select",
+    options: ["1st District", "2nd District", "3rd District", "4th District", "5th District", "6th District"].join("\n"),
+    position: 10,
+  });
+  await createTerm(asSiteAdmin, { kind: "detail", label: "Parcel number", labelEs: "Número de parcela", fieldType: "text", position: 20 });
+}
+
+/** A neighborhood association that runs a second sample project, with the neighbor as a member. */
+async function addSampleOrganization(owner: Actor, neighbor: Actor) {
+  const [existing] = await db.select({ slug: organizations.slug }).from(organizations).where(eq(organizations.slug, "riverside-neighbors")).limit(1);
+  if (existing) return existing.slug;
+  const asOwner: Ctx = { db, actor: owner };
+  const organization = await createOrganization(asOwner, {
+    name: "Riverside Neighbors",
+    kind: "neighborhood_association",
+    description: "Block captains and neighbors who meet the first Tuesday of the month at the library branch.",
+    neighborhood: "Riverside",
+    contactEmail: "hello@example.com",
+  });
+  const { token } = await createInvitation(asOwner, { organizationSlug: organization.slug }, { role: "member" });
+  await acceptInvitation({ db, actor: neighbor }, token, "neighbor@example.com");
+  await createProject(asOwner, {
+    title: "Riverside Bus Stop Shelters",
+    summary: "Benches and shade at the three busiest bus stops on Riverside Avenue, designed with the riders who wait there.",
+    category: "transportation",
+    stage: "planning",
+    neighborhood: "Riverside",
+    city: "Sample City",
+    organizationId: organization.id,
+  });
+  console.log(`Sample organization ready: /o/${organization.slug}`);
+  return organization.slug;
+}
+
 async function main() {
   refuseHostedDatabase();
   await ensureDatabaseReady();
@@ -138,6 +188,8 @@ async function main() {
 
   const asOwner: Ctx = { db, actor: owner };
   const asNeighbor: Ctx = { db, actor: neighbor };
+  await addSampleDetailFields(owner);
+  await addSampleOrganization(owner, neighbor);
 
   const [existing] = await db.select().from(projects).where(eq(projects.slug, "maple-and-5th-pocket-park")).limit(1);
   if (existing) {
@@ -156,6 +208,8 @@ async function main() {
     neighborhood: "Riverside",
     city: "Sample City",
     fundingGoal: 23000,
+    details: { "council-district": "4th District", "parcel-number": "12-345-67-89" },
+    contactPrompt: "We need people to water new trees through the first summer, and anyone with a truck on build days.",
   });
   const slug = project.slug;
 
@@ -205,10 +259,28 @@ async function main() {
   await createPledge(asNeighbor, slug, { kind: "money", amount: 150 });
   await createPledge(asNeighbor, slug, { kind: "volunteer_hours", hours: 8, note: "Happy to help build the library." });
   await addComment(asNeighbor, slug, { body: "Could the library have a shelf for kids' books?" });
+  await submitContact(asNeighbor, slug, {
+    name: "Sample Neighbor",
+    email: "neighbor@example.com",
+    interests: ["volunteer", "updates"],
+    message: "I live two doors down and can water the trees on weekdays.",
+    preferredLanguage: "es",
+    consent: true,
+  });
   await addSampleFiles(asOwner, asNeighbor, slug);
+
+  // Spanish copies of the sample projects, when an Anthropic API key is set.
+  const translator = getMachineTranslator();
+  if (translator) {
+    const results = await runPendingTranslations(db, translator, { limit: 10 });
+    console.log(`Translated ${results.length} sample project(s) into Spanish.`);
+  } else {
+    console.log("Spanish translations will run once ANTHROPIC_API_KEY is set (see .env.example).");
+  }
 
   console.log(`Sample project ready: /p/${slug}`);
   console.log(`Sign in as organizer@example.com or neighbor@example.com with password "${PASSWORD}".`);
+  console.log("To try the site admin console (/admin), add SITE_ADMIN_EMAILS=organizer@example.com to .env.local.");
 }
 
 main()

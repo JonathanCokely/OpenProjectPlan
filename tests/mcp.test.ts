@@ -2,7 +2,18 @@ import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DbConnection } from "@/server/db";
-import { createProject, listProjectFiles, startFileUpload, completeFileUpload, toggleVote, type Actor, type Ctx } from "@/server/domain";
+import {
+  completeFileUpload,
+  createProject,
+  listProjectFiles,
+  queueTranslations,
+  runTranslation,
+  startFileUpload,
+  submitContact,
+  toggleVote,
+  type Actor,
+  type Ctx,
+} from "@/server/domain";
 import { buildMcpServer } from "@/server/mcp/server";
 import { communityMetricsOutput, portfolioMetricsOutput, projectMetricsOutput } from "@/server/mcp/tools/metrics";
 import { createMemoryStorage, type MemoryStorage } from "@/server/storage/memory";
@@ -209,5 +220,50 @@ describe("prompts and resources", () => {
     expect(listed.resources.map((resource) => resource.uri)).toContain(`opp://projects/${slug}/plan`);
     const plan = await client.readResource({ uri: `opp://projects/${slug}/plan` });
     expect((plan.contents[0] as { text: string }).text).toContain("<!-- section id:");
+  });
+});
+
+describe("what agents may reach", () => {
+  it("leaves out projects whose owners turned AI agents away", async () => {
+    const hidden = await createProject(ctxFor(owner), { title: "Quiet Planning Project", agentAccess: "none" });
+    const client = await connectAs({ ...owner, via: "mcp", clientName: "Claude" });
+    const search = await client.callTool({ name: "search_projects", arguments: { query: "Quiet Planning" } });
+    expect(JSON.parse(firstText(search))).toEqual([]);
+    const mine = await client.callTool({ name: "list_my_projects", arguments: {} });
+    expect(firstText(mine)).not.toContain(hidden.slug);
+    const direct = await client.callTool({ name: "get_project", arguments: { slug: hidden.slug } });
+    expect(direct.isError).toBe(true);
+  });
+
+  it("refuses comments on read-only projects and never offers contact information", async () => {
+    const readOnly = await createProject(ctxFor(owner), { title: "Read Only Project", agentAccess: "read" });
+    await submitContact(ctxFor(neighbor), readOnly.slug, { name: "Dev", email: "dev@example.test", consent: true });
+    const client = await connectAs({ ...owner, via: "mcp", clientName: "Claude" });
+    const read = await client.callTool({ name: "get_project", arguments: { slug: readOnly.slug } });
+    expect(read.isError).toBeFalsy();
+    expect(firstText(read)).not.toContain("dev@example.test");
+    const comment = await client.callTool({ name: "add_comment", arguments: { slug: readOnly.slug, body: "Hello" } });
+    expect(comment.isError).toBe(true);
+    expect(firstText(comment)).toContain("read it, but not to comment");
+    const { tools } = await client.listTools();
+    expect(tools.some((tool) => /contact/i.test(tool.name))).toBe(false);
+  });
+
+  it("lists the codified lists and reads plans in Spanish", async () => {
+    const translator = {
+      model: "fake-model",
+      translate: async (request: { to: string; items: Array<{ key: string; text: string }> }) =>
+        Object.fromEntries(request.items.map((item) => [item.key, `[${request.to}] ${item.text}`])),
+    };
+    const project = await createProject(ctxFor(owner), { title: "Bilingual Bus Shelter" });
+    await queueTranslations({ ...ctxFor(owner), translator }, project.id);
+    await runTranslation(connection.db, project.id, "es", translator);
+
+    const client = await connectAs({ ...owner, via: "mcp", clientName: "Claude" });
+    const taxonomy = JSON.parse(firstText(await client.callTool({ name: "list_taxonomy", arguments: { language: "es" } })));
+    expect(taxonomy.categories.find((c: { key: string }) => c.key === "public_space").label).toBe("Espacio público");
+
+    const spanish = await client.callTool({ name: "get_plan", arguments: { slug: project.slug, language: "es" } });
+    expect(firstText(spanish)).toContain("[es] Bilingual Bus Shelter");
   });
 });

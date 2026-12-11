@@ -22,6 +22,9 @@ export const user = pgTable("user", {
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
   isAnonymous: boolean("is_anonymous").default(false),
+  locale: text("locale"),
+  bio: text("bio"),
+  neighborhood: text("neighborhood"),
 });
 
 export const session = pgTable(

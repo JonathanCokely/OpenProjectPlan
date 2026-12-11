@@ -1,12 +1,12 @@
 import { z } from "zod";
 import {
+  AGENT_ACCESS_LEVELS,
   PLEDGE_KINDS,
   POLICY_STATUSES,
-  PROJECT_CATEGORIES,
-  PROJECT_STAGES,
   PROJECT_VISIBILITIES,
   TASK_STATUSES,
 } from "@/lib/constants";
+import { LOCALES } from "@/lib/i18n/locales";
 import { FILE_ACCESS_LEVELS, FILE_CATEGORIES } from "@/lib/files";
 
 // Input schemas shared by Server Actions, MCP tools, and tests.
@@ -33,12 +33,25 @@ export const sectionInput = z.object({
 });
 export const sectionsInput = z.array(sectionInput).min(1, "A plan needs at least one section").max(60);
 
-export const projectFields = {
+/** Form checkboxes send "on"; JSON callers send booleans. */
+const checkbox = z.preprocess((value) => value === true || value === "on" || value === "true" || value === "1", z.boolean());
+
+/** Detail values from the form arrive as `detail.<key>` fields; JSON callers send an object. */
+const detailValues = z.record(z.string().max(64), z.string().max(500));
+
+/**
+ * Project fields without defaults, so an update only changes what it sends.
+ * (Zod 4 applies `.default()` even inside `.partial()`, which would reset fields.)
+ */
+const projectFieldShapes = {
   title: z.string().trim().min(3, "Use at least 3 characters").max(120),
-  summary: z.string().trim().max(500).default(""),
-  visibility: z.enum(PROJECT_VISIBILITIES).default("public"),
-  stage: z.enum(PROJECT_STAGES).default("idea"),
-  category: z.enum(PROJECT_CATEGORIES).default("other"),
+  summary: z.string().trim().max(500),
+  visibility: z.enum(PROJECT_VISIBILITIES),
+  /** A category term's key, or use `newCategory` to add one. */
+  category: z.string().trim().min(1).max(64),
+  newCategory: optionalText(60),
+  stage: z.string().trim().min(1).max(64),
+  newStage: optionalText(60),
   neighborhood: optionalText(120),
   city: optionalText(120),
   address: optionalText(200),
@@ -46,12 +59,36 @@ export const projectFields = {
   longitude: z.coerce.number().min(-180).max(180).optional(),
   /** Whole dollars, as people type them. */
   fundingGoal: z.coerce.number().min(0).max(10_000_000_000).optional(),
+  details: detailValues,
+  /** A detail field that isn't on the list yet, with its value for this project. */
+  newDetailLabel: optionalText(60),
+  newDetailValue: optionalText(200),
+  /** The language the plan is written in. */
+  language: z.enum(LOCALES),
+  agentAccess: z.enum(AGENT_ACCESS_LEVELS),
+  autoTranslate: checkbox,
+  contactEnabled: checkbox,
+  contactPrompt: z.string().trim().max(500),
 };
 
-export const createProjectInput = z.object(projectFields);
+export const createProjectInput = z.object({
+  ...projectFieldShapes,
+  summary: projectFieldShapes.summary.default(""),
+  visibility: projectFieldShapes.visibility.optional(),
+  category: projectFieldShapes.category.optional(),
+  stage: projectFieldShapes.stage.optional(),
+  details: detailValues.optional(),
+  language: projectFieldShapes.language.default("en"),
+  agentAccess: projectFieldShapes.agentAccess.optional(),
+  autoTranslate: checkbox.optional(),
+  contactEnabled: checkbox.optional(),
+  contactPrompt: projectFieldShapes.contactPrompt.optional(),
+  /** Start the project under an organization the person belongs to. */
+  organizationId: optionalText(64),
+});
 export type CreateProjectInput = z.input<typeof createProjectInput>;
 
-export const updateProjectInput = z.object(projectFields).partial();
+export const updateProjectInput = z.object(projectFieldShapes).partial();
 export type UpdateProjectInput = z.input<typeof updateProjectInput>;
 
 export const saveRevisionInput = z.object({

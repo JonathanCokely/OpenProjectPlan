@@ -1,22 +1,14 @@
 import { and, count, eq, gte, inArray, isNotNull, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
-import {
-  CATEGORY_LABELS,
-  POLICY_STATUSES,
-  PROJECT_CATEGORIES,
-  PROJECT_STAGES,
-  PROPOSAL_STATUSES,
-  STAGE_LABELS,
-  type ProjectCategory,
-  type ProjectStage,
-} from "@/lib/constants";
+import { POLICY_STATUSES, PROPOSAL_STATUSES } from "@/lib/constants";
 import { FILE_CATEGORIES, type FileCategory } from "@/lib/files";
 import { percent } from "@/lib/format";
 import { comments, documents, pledges, policyItems, projectFiles, projects, proposals, revisions, tasks, votes } from "../db/schema";
 import type { Ctx } from "./context";
 import { listVisibleFiles } from "./files";
 import { requireActor } from "./permissions";
-import { listMyProjects, loadProject } from "./projects";
+import { agentVisible, listMyProjects, loadProject, maintainsListed } from "./projects";
+import { getTaxonomy, resolveTerm } from "./taxonomy";
 import { getRoadmap } from "./roadmap";
 
 // Numbers for reports and dashboards, shared by the MCP tools and (later) the
@@ -234,12 +226,12 @@ export async function getPortfolioMetrics(ctx: Ctx) {
   const filesBy = byProject(fileRows);
 
   const rows = mine.map((project) => {
-    const maintainer = project.role === "owner" || project.role === "maintainer";
+    const maintainer = maintainsListed(project);
     const taskRow = tasksBy.get(project.id);
     return {
       slug: project.slug,
       title: project.title,
-      role: project.role,
+      role: project.role ?? (project.orgRole ? `organization ${project.orgRole}` : null),
       visibility: project.visibility,
       stage: project.stage,
       category: project.category,
@@ -285,6 +277,8 @@ export type PortfolioMetrics = Awaited<ReturnType<typeof getPortfolioMetrics>>;
  */
 export async function getCommunityMetrics(ctx: Ctx, filters: { neighborhood?: string; city?: string } = {}) {
   const conditions: SQL[] = [eq(projects.visibility, "public")];
+  const agentFilter = agentVisible(ctx);
+  if (agentFilter) conditions.push(agentFilter);
   const neighborhood = filters.neighborhood?.trim();
   const city = filters.city?.trim();
   if (neighborhood) conditions.push(sql`lower(${projects.neighborhood}) = lower(${neighborhood})`);
@@ -309,8 +303,12 @@ export async function getCommunityMetrics(ctx: Ctx, filters: { neighborhood?: st
     .where(and(...conditions))
     .limit(2000);
 
-  const tally = <K extends string>(keys: readonly K[], pick: (row: (typeof rows)[number]) => K) =>
-    keys.map((key) => ({ key, projects: rows.filter((row) => pick(row) === key).length }));
+  // Every approved stage and category appears (with zero when unused), plus any a project uses.
+  const taxonomy = await getTaxonomy(ctx.db);
+  const tally = (kind: "stage" | "category", listed: string[], pick: (row: (typeof rows)[number]) => string) => {
+    const keys = [...new Set([...listed, ...rows.map(pick)])];
+    return keys.map((key) => ({ key, label: resolveTerm(taxonomy, kind, key).label, projects: rows.filter((row) => pick(row) === key).length }));
+  };
 
   const neighborhoods = new Map<string, { neighborhood: string; projects: number; supporters: number; pledgedUsd: number }>();
   for (const row of rows) {
@@ -346,10 +344,10 @@ export async function getCommunityMetrics(ctx: Ctx, filters: { neighborhood?: st
       volunteerHours: total((row) => row.volunteerHours),
       openProposals: total((row) => row.openProposals),
     },
-    byStage: tally(PROJECT_STAGES, (row) => row.stage).map(({ key, projects: n }) => ({ stage: key as ProjectStage, label: STAGE_LABELS[key as ProjectStage], projects: n })),
-    byCategory: tally(PROJECT_CATEGORIES, (row) => row.category).map(({ key, projects: n }) => ({
-      category: key as ProjectCategory,
-      label: CATEGORY_LABELS[key as ProjectCategory],
+    byStage: tally("stage", taxonomy.stages.map((t) => t.key), (row) => row.stage).map(({ key, label, projects: n }) => ({ stage: key, label, projects: n })),
+    byCategory: tally("category", taxonomy.categories.map((t) => t.key), (row) => row.category).map(({ key, label, projects: n }) => ({
+      category: key,
+      label,
       projects: n,
     })),
     byNeighborhood: [...neighborhoods.values()].sort((a, b) => b.projects - a.projects || a.neighborhood.localeCompare(b.neighborhood)),

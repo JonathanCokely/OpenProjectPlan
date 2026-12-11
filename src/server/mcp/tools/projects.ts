@@ -1,21 +1,27 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { PROJECT_CATEGORIES, PROJECT_STAGES, PROPOSAL_STATUSES } from "@/lib/constants";
+import { PROPOSAL_STATUSES } from "@/lib/constants";
+import { LOCALE_NAMES, LOCALES, type Locale } from "@/lib/i18n/locales";
 import { FILE_CATEGORY_LABELS, type FileCategory } from "@/lib/files";
 import { formatCents } from "@/lib/format";
 import {
   addComment,
   createProposal,
+  getLocalizer,
+  getOrganizationPage,
   getPlan,
   getProjectOverview,
   getProjectRoadmap,
   getProposal,
+  getTaxonomy,
   listMyProjects,
+  listOrganizations,
   listProjectDiscussion,
   listProjects,
   listProposals,
   listRevisions,
   type Ctx,
+  type Localizer,
 } from "../../domain";
 import { sectionPatchInput } from "../../domain/schemas";
 import { isoDate, json, projectUrl, run, text, untrusted } from "../helpers";
@@ -23,6 +29,20 @@ import { isoDate, json, projectUrl, run, text, untrusted } from "../helpers";
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 const slugField = z.string().min(1).max(80).describe("Project slug, from search_projects or list_my_projects");
+const languageField = z
+  .enum(LOCALES)
+  .optional()
+  .describe("Read the project in this language (en or es). Uses the site's AI translation where one is ready; defaults to the language the plan is written in.");
+
+/** A note for agents when they read a machine translation. */
+function translationNote(localizer: Localizer): string | null {
+  if (!localizer.active) return null;
+  const to = LOCALE_NAMES[localizer.locale];
+  const from = LOCALE_NAMES[localizer.sourceLocale];
+  if (localizer.status === "off") return `The owners turned automatic translation off; this is the original ${from}.`;
+  if (localizer.missing === 0) return `Machine translation into ${to} (from the original ${from}), made by the site's AI translation agent. Quote the original for anything official.`;
+  return `Partly translated into ${to}: ${localizer.missing} piece(s) are still in the original ${from} while the site's AI translation agent catches up.`;
+}
 
 /** Finding and reading projects, plans, roadmaps, discussions, and proposals, plus proposing and commenting. */
 export function registerProjectTools(server: McpServer, ctx: Ctx) {
@@ -30,12 +50,13 @@ export function registerProjectTools(server: McpServer, ctx: Ctx) {
     "search_projects",
     {
       title: "Search projects",
-      description: "Find public community projects by keyword (name, summary, neighborhood, city), neighborhood, category, or stage.",
+      description:
+        "Find public community projects by keyword (name, summary, neighborhood, city, organization), neighborhood, category, or stage. Projects whose owners turned AI agents away never appear.",
       inputSchema: z.object({
         query: z.string().max(100).optional().describe("Words to search for"),
         neighborhood: z.string().max(120).optional().describe("Exact neighborhood name, e.g. Indian Mound"),
-        category: z.enum(PROJECT_CATEGORIES).optional(),
-        stage: z.enum(PROJECT_STAGES).optional(),
+        category: z.string().max(64).optional().describe("A category key from list_taxonomy, e.g. public_space"),
+        stage: z.string().max(64).optional().describe("A stage key from list_taxonomy, e.g. seeking_support"),
         limit: z.number().int().min(1).max(50).optional(),
       }),
       annotations: READ,
@@ -50,6 +71,8 @@ export function registerProjectTools(server: McpServer, ctx: Ctx) {
             summary: p.summary,
             stage: p.stage,
             category: p.category,
+            organization: p.organizationName ?? null,
+            language: p.language,
             location: [p.neighborhood, p.city].filter(Boolean).join(", ") || null,
             supporters: p.votes,
             pledged: formatCents(p.pledgedCents),
@@ -66,7 +89,8 @@ export function registerProjectTools(server: McpServer, ctx: Ctx) {
     "list_my_projects",
     {
       title: "List my projects",
-      description: "Projects the signed-in person owns, maintains, or contributes to, including private ones.",
+      description:
+        "Projects the signed-in person owns, maintains, or contributes to, including private ones and their organizations' projects. Projects whose owners turned AI agents away are left out.",
       annotations: READ,
     },
     async () =>
@@ -76,7 +100,9 @@ export function registerProjectTools(server: McpServer, ctx: Ctx) {
           projects.map((p) => ({
             slug: p.slug,
             title: p.title,
-            role: p.role,
+            role: p.role ?? null,
+            organizationRole: p.orgRole ?? null,
+            organization: p.organizationName ?? null,
             visibility: p.visibility,
             stage: p.stage,
             supporters: p.votes,
@@ -93,22 +119,28 @@ export function registerProjectTools(server: McpServer, ctx: Ctx) {
     {
       title: "Get project overview",
       description:
-        "A project's overview: summary, stage, location, support, roadmap progress, policy tracker, proposals, the plan's section titles, and its documents and images.",
-      inputSchema: z.object({ slug: slugField }),
+        "A project's overview: summary, stage, location, organization, codified details (council district, parcel, ...), support, roadmap progress, policy tracker, proposals, the plan's section titles, and its documents and images.",
+      inputSchema: z.object({ slug: slugField, language: languageField }),
       annotations: READ,
     },
-    async ({ slug }) =>
+    async ({ slug, language }) =>
       run(async () => {
-        const o = await getProjectOverview(ctx, slug);
+        const o = await getProjectOverview(ctx, slug, { locale: language });
+        const localizer = await getLocalizer(ctx, o.project, (language ?? o.project.language) as Locale);
+        const tr = (key: string, value: string) => localizer.text(key, value);
         const fileRef = (f: (typeof o.files.documents)[number]) => ({ id: f.id, title: f.title, category: f.category, type: f.typeLabel });
         return json({
           slug: o.project.slug,
-          title: o.project.title,
-          summary: o.project.summary,
-          stage: o.project.stage,
-          category: o.project.category,
+          title: tr("title", o.project.title),
+          summary: tr("summary", o.project.summary),
+          writtenIn: LOCALE_NAMES[localizer.sourceLocale],
+          ...(translationNote(localizer) ? { translation: translationNote(localizer) } : {}),
+          stage: { key: o.project.stage, label: o.terms.stage.label },
+          category: { key: o.project.category, label: o.terms.category.label },
           visibility: o.project.visibility,
           location: [o.project.neighborhood, o.project.city, o.project.address].filter(Boolean).join(", ") || null,
+          organization: o.organization ? { name: o.organization.name, slug: o.organization.slug } : null,
+          details: Object.fromEntries(o.details.map((d) => [d.field.label, d.value])),
           ledBy: o.ownerName,
           yourRole: o.role,
           url: projectUrl(o.project.slug),
@@ -122,18 +154,24 @@ export function registerProjectTools(server: McpServer, ctx: Ctx) {
           plan: {
             version: o.plan.revisionNumber,
             updatedAt: isoDate(o.plan.updatedAt),
-            sections: o.plan.sections.map((s) => ({ id: s.id, title: s.title })),
+            sections: o.plan.sections.map((s) => ({ id: s.id, title: tr(`section:${s.id}:title`, s.title) })),
           },
           roadmap: {
             tasksDone: o.roadmap.tasksDone,
             tasksTotal: o.roadmap.tasksTotal,
             milestones: o.roadmap.milestones.map((m) => ({
-              title: m.title,
+              title: tr(`milestone:${m.id}:title`, m.title),
               targetDate: m.targetDate,
-              tasks: m.tasks.map((t) => ({ title: t.title, status: t.status })),
+              tasks: m.tasks.map((t) => ({ title: tr(`task:${t.id}:title`, t.title), status: t.status })),
             })),
           },
-          policy: o.policy.map((p) => ({ title: p.title, jurisdiction: p.jurisdiction, status: p.status, impact: p.impact, url: p.url })),
+          policy: o.policy.map((p) => ({
+            title: tr(`policy:${p.id}:title`, p.title),
+            jurisdiction: tr(`policy:${p.id}:jurisdiction`, p.jurisdiction),
+            status: p.status,
+            impact: tr(`policy:${p.id}:impact`, p.impact),
+            url: p.url,
+          })),
           proposals: o.proposals,
           files: {
             total: o.files.total,
@@ -153,18 +191,28 @@ export function registerProjectTools(server: McpServer, ctx: Ctx) {
     "get_plan",
     {
       title: "Read a plan",
-      description: "The full plan as Markdown. Each section is preceded by its id, which propose_amendment needs.",
+      description:
+        "The full plan as Markdown. Each section is preceded by its id, which propose_amendment needs. Pass language to read the site's AI translation (current version only); propose changes against the original text.",
       inputSchema: z.object({
         slug: slugField,
         version: z.number().int().positive().optional().describe("An older version number; defaults to the current plan"),
+        language: languageField,
       }),
       annotations: READ,
     },
-    async ({ slug, version }) =>
+    async ({ slug, version, language }) =>
       run(async () => {
         const plan = await getPlan(ctx, slug, version);
-        const body = plan.revision.sections.map((s) => `<!-- section id: ${s.id} -->\n## ${s.title}\n\n${s.body || "_(empty)_"}`).join("\n\n");
-        return text(`# ${plan.project.title}\n\nVersion ${plan.revision.number}${plan.isHead ? " (current)" : ""} · ${projectUrl(slug)}\n\n${body}\n`);
+        const localizer =
+          plan.isHead && language ? await getLocalizer(ctx, plan.project, language) : await getLocalizer(ctx, plan.project, plan.project.language as Locale);
+        const tr = (key: string, value: string) => localizer.text(key, value);
+        const body = plan.revision.sections
+          .map((s) => `<!-- section id: ${s.id} -->\n## ${tr(`section:${s.id}:title`, s.title)}\n\n${tr(`section:${s.id}:body`, s.body) || "_(empty)_"}`)
+          .join("\n\n");
+        const note = translationNote(localizer);
+        return text(
+          `# ${tr("title", plan.project.title)}\n\nVersion ${plan.revision.number}${plan.isHead ? " (current)" : ""} · ${projectUrl(slug)}${note ? `\n\n_${note}_` : ""}\n\n${body}\n`,
+        );
       }),
   );
 
@@ -350,6 +398,69 @@ export function registerProjectTools(server: McpServer, ctx: Ctx) {
       run(async () => {
         await addComment(ctx, slug, { body, proposalNumber });
         return text(`Comment posted on ${proposalNumber ? `proposal #${proposalNumber}` : "the project"}.`);
+      }),
+  );
+  server.registerTool(
+    "list_taxonomy",
+    {
+      title: "Categories, stages, neighborhoods, and detail fields",
+      description:
+        "The codified lists projects use: categories, stages, neighborhoods, and extra detail fields (like council district or parcel ID). Use the keys with search_projects.",
+      inputSchema: z.object({ language: languageField }),
+      annotations: READ,
+    },
+    async ({ language }) =>
+      run(async () => {
+        const taxonomy = await getTaxonomy(ctx.db, { locale: language });
+        const view = (t: (typeof taxonomy.categories)[number]) => ({ key: t.key, label: t.label });
+        return json({
+          categories: taxonomy.categories.map(view),
+          stages: taxonomy.stages.map(view),
+          neighborhoods: taxonomy.neighborhoods.map((t) => t.label),
+          detailFields: taxonomy.details.map((t) => ({ key: t.key, label: t.label, type: t.fieldType, options: t.options.length ? t.options : undefined })),
+        });
+      }),
+  );
+
+  server.registerTool(
+    "list_organizations",
+    {
+      title: "List organizations",
+      description: "Neighborhood associations, CDCs, nonprofits, city offices, and businesses that run projects on the site.",
+      annotations: READ,
+    },
+    async () =>
+      run(async () => {
+        const organizations = await listOrganizations(ctx);
+        return json(
+          organizations.map((o) => ({ slug: o.slug, name: o.name, kind: o.kind, neighborhood: o.neighborhood, members: o.members, publicProjects: o.publicProjects })),
+        );
+      }),
+  );
+
+  server.registerTool(
+    "get_organization",
+    {
+      title: "Get an organization",
+      description: "An organization's description and its projects (members also see its private projects).",
+      inputSchema: z.object({ slug: z.string().min(1).max(80).describe("Organization slug, from list_organizations") }),
+      annotations: READ,
+    },
+    async ({ slug }) =>
+      run(async () => {
+        const page = await getOrganizationPage(ctx, slug);
+        const o = page.organization;
+        return json({
+          slug: o.slug,
+          name: o.name,
+          kind: o.kind,
+          description: o.description,
+          website: o.website,
+          neighborhood: o.neighborhood,
+          members: page.memberCount,
+          yourRole: page.role,
+          projects: page.projects.map((p) => ({ slug: p.slug, title: p.title, stage: p.stage, visibility: p.visibility, url: projectUrl(p.slug) })),
+        });
       }),
   );
 }

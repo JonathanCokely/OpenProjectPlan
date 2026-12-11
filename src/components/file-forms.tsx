@@ -25,6 +25,7 @@ import {
   updateFileAction,
 } from "@/server/actions/file-actions";
 import type { ActionResult } from "@/server/actions/result";
+import { useT } from "./i18n-provider";
 import { Button } from "./ui/button";
 import { Field, FormMessage, Input, Select, Textarea } from "./ui/form";
 
@@ -39,7 +40,12 @@ type QueuedFile = {
 };
 
 /** Sends the bytes straight to storage with the signed link, reporting progress. */
-function sendFile(upload: { url: string; method: string; headers: Record<string, string> }, file: File, onProgress: (fraction: number) => void) {
+function sendFile(
+  upload: { url: string; method: string; headers: Record<string, string> },
+  file: File,
+  onProgress: (fraction: number) => void,
+  t: (text: string, vars?: Record<string, string | number>) => string,
+) {
   return new Promise<void>((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.open(upload.method, upload.url);
@@ -48,8 +54,10 @@ function sendFile(upload: { url: string; method: string; headers: Record<string,
       if (event.lengthComputable) onProgress(event.loaded / event.total);
     };
     request.onload = () =>
-      request.status >= 200 && request.status < 300 ? resolve() : reject(new Error(`The upload was refused (error ${request.status}). Please try again.`));
-    request.onerror = () => reject(new Error("The upload couldn't get through. Check your connection and try again."));
+      request.status >= 200 && request.status < 300
+        ? resolve()
+        : reject(new Error(t("The upload was refused (error {status}). Please try again.", { status: request.status })));
+    request.onerror = () => reject(new Error(t("The upload couldn't get through. Check your connection and try again.")));
     request.send(file);
   });
 }
@@ -70,6 +78,7 @@ export function FileUploader({
   reviewRequired: boolean;
   projectIsPrivate: boolean;
 }) {
+  const { t, tn } = useT();
   const id = useId();
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -87,11 +96,11 @@ export function FileUploader({
     const added: QueuedFile[] = Array.from(list).map((file) => {
       const type = fileTypeForName(file.name);
       const error = !type
-        ? "This type of file isn't supported."
+        ? t("This type of file isn't supported.")
         : file.size === 0
-          ? "This file is empty."
+          ? t("This file is empty.")
           : file.size > maxBytes
-            ? `Too big: files can be up to ${formatBytes(maxBytes)}.`
+            ? t("Too big: files can be up to {size}.", { size: formatBytes(maxBytes) })
             : undefined;
       return {
         key: `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2, 8)}`,
@@ -131,20 +140,20 @@ export function FileUploader({
         access,
       });
       if (!started.ok || !started.data) {
-        update(item.key, { state: "error", error: started.ok ? "Something went wrong." : started.error });
+        update(item.key, { state: "error", error: started.ok ? t("Something went wrong.") : started.error });
         continue;
       }
       try {
-        await sendFile(started.data.upload, item.file, (fraction) => update(item.key, { progress: fraction }));
+        await sendFile(started.data.upload, item.file, (fraction) => update(item.key, { progress: fraction }), t);
       } catch (error) {
         await cancelFileUploadAction(slug, started.data.fileId);
-        update(item.key, { state: "error", error: error instanceof Error ? error.message : "The upload failed." });
+        update(item.key, { state: "error", error: error instanceof Error ? error.message : t("The upload failed.") });
         continue;
       }
       update(item.key, { state: "checking", progress: 1 });
       const done = await completeFileUploadAction(slug, started.data.fileId);
       if (!done.ok || !done.data) {
-        update(item.key, { state: "error", error: done.ok ? "Something went wrong." : done.error });
+        update(item.key, { state: "error", error: done.ok ? t("Something went wrong.") : done.error });
         continue;
       }
       if (done.data.status === "active") shared += 1;
@@ -154,7 +163,10 @@ export function FileUploader({
     setBusy(false);
     if (shared || queued) {
       setNotice(
-        [shared ? `${shared === 1 ? "1 file is" : `${shared} files are`} now on the project.` : "", queued ? `${queued === 1 ? "1 file is" : `${queued} files are`} waiting for a maintainer to review.` : ""]
+        [
+          shared ? tn(shared, "{count} file is now on the project.", "{count} files are now on the project.") : "",
+          queued ? tn(queued, "{count} file is waiting for a maintainer to review.", "{count} files are waiting for a maintainer to review.") : "",
+        ]
           .filter(Boolean)
           .join(" "),
       );
@@ -187,10 +199,10 @@ export function FileUploader({
         </span>
         <div>
           <p className="font-bold">
-            <span className="hidden sm:inline">Drop files here, or </span>
+            <span className="hidden sm:inline">{t("Drop files here, or")} </span>
             <label className="inline-flex min-h-11 cursor-pointer items-center rounded-md px-1 text-primary underline underline-offset-4 has-focus-visible:outline-3 has-focus-visible:outline-ink sm:min-h-0">
-              <span className="sm:hidden">Choose files or take a photo</span>
-              <span className="hidden sm:inline">choose files</span>
+              <span className="sm:hidden">{t("Choose files or take a photo")}</span>
+              <span className="hidden sm:inline">{t("choose files")}</span>
               <input
                 ref={inputRef}
                 type="file"
@@ -202,13 +214,13 @@ export function FileUploader({
             </label>
           </p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-            {SUPPORTED_TYPES_SENTENCE}, up to {formatBytes(maxBytes)} each. Location data is removed from photos.
+            {t("{types}, up to {size} each. Location data is removed from photos.", { types: t(SUPPORTED_TYPES_SENTENCE), size: formatBytes(maxBytes) })}
           </p>
         </div>
       </div>
 
       {queue.length > 0 ? (
-        <ul className="flex flex-col gap-3" aria-label="Files to upload">
+        <ul className="flex flex-col gap-3" aria-label={t("Files to upload")}>
           {queue.map((item) => (
             <li key={item.key} className="rounded-xl border border-line bg-card p-3 sm:p-4">
               <div className="flex items-start gap-3">
@@ -229,7 +241,7 @@ export function FileUploader({
                   </p>
                   {item.state === "ready" ? (
                     <div className="mt-2 grid gap-3 sm:grid-cols-[1fr_220px]">
-                      <Field label="Title" htmlFor={`${id}-${item.key}-title`}>
+                      <Field label={t("Title")} htmlFor={`${id}-${item.key}-title`}>
                         <Input
                           id={`${id}-${item.key}-title`}
                           value={item.title}
@@ -237,7 +249,7 @@ export function FileUploader({
                           onChange={(event) => update(item.key, { title: event.target.value })}
                         />
                       </Field>
-                      <Field label="What is it?" htmlFor={`${id}-${item.key}-category`}>
+                      <Field label={t("What is it?")} htmlFor={`${id}-${item.key}-category`}>
                         <Select
                           id={`${id}-${item.key}-category`}
                           value={item.category}
@@ -245,7 +257,7 @@ export function FileUploader({
                         >
                           {FILE_CATEGORIES.map((category) => (
                             <option key={category} value={category}>
-                              {FILE_CATEGORY_LABELS[category]}
+                              {t(FILE_CATEGORY_LABELS[category])}
                             </option>
                           ))}
                         </Select>
@@ -258,7 +270,7 @@ export function FileUploader({
                     <div className="mt-2">
                       <div
                         role="progressbar"
-                        aria-label={`Uploading ${item.title}`}
+                        aria-label={t("Uploading {title}", { title: item.title })}
                         aria-valuenow={Math.round(item.progress * 100)}
                         aria-valuemin={0}
                         aria-valuemax={100}
@@ -267,12 +279,12 @@ export function FileUploader({
                         <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(item.progress * 100)}%` }} />
                       </div>
                       <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
-                        {item.state === "checking" ? "Checking the file…" : `Uploading… ${Math.round(item.progress * 100)}%`}
+                        {item.state === "checking" ? t("Checking the file…") : t("Uploading… {percent}%", { percent: Math.round(item.progress * 100) })}
                       </p>
                     </div>
                   ) : null}
-                  {item.state === "shared" ? <p className="mt-1 text-sm font-semibold text-primary">Added to the project.</p> : null}
-                  {item.state === "review" ? <p className="mt-1 text-sm font-semibold text-info">Sent for review.</p> : null}
+                  {item.state === "shared" ? <p className="mt-1 text-sm font-semibold text-primary">{t("Added to the project.")}</p> : null}
+                  {item.state === "review" ? <p className="mt-1 text-sm font-semibold text-info">{t("Sent for review.")}</p> : null}
                   {item.state === "error" ? (
                     <p role="alert" className="mt-1 text-sm font-semibold text-danger">
                       {item.error}
@@ -283,7 +295,7 @@ export function FileUploader({
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Remove ${item.file.name}`}
+                    aria-label={t("Remove {name}", { name: item.file.name })}
                     onClick={() => setQueue((items) => items.filter((entry) => entry.key !== item.key))}
                   >
                     <X />
@@ -298,16 +310,20 @@ export function FileUploader({
       {ready > 0 ? (
         <>
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1.5 text-[0.95rem] font-bold">Who can see {ready === 1 ? "it" : "them"}?</legend>
+            <legend className="mb-1.5 text-[0.95rem] font-bold">{ready === 1 ? t("Who can see it?") : t("Who can see them?")}</legend>
             {[
               {
                 value: "public" as const,
-                label: projectIsPrivate ? "Everyone who can see the project" : "Everyone",
+                label: projectIsPrivate ? t("Everyone who can see the project") : t("Everyone"),
                 hint: projectIsPrivate
-                  ? "While the project is private, that's only its members. If it goes public, so do these files."
-                  : "Anyone who visits the project page.",
+                  ? t("While the project is private, that's only its members. If it goes public, so do these files.")
+                  : t("Anyone who visits the project page."),
               },
-              { value: "members" as const, label: "Project members only", hint: "Stays private even when the project is public, like a lease draft or a budget with names." },
+              {
+                value: "members" as const,
+                label: t("Project members only"),
+                hint: t("Stays private even when the project is public, like a lease draft or a budget with names."),
+              },
             ].map((option) => (
               <label
                 key={option.value}
@@ -330,10 +346,10 @@ export function FileUploader({
           </fieldset>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
             <Button size="lg" onClick={uploadAll} disabled={busy} className="w-full sm:w-auto">
-              <FileUp aria-hidden /> {busy ? "Uploading…" : ready === 1 ? "Upload file" : `Upload ${ready} files`}
+              <FileUp aria-hidden /> {busy ? t("Uploading…") : ready === 1 ? t("Upload file") : t("Upload {count} files", { count: ready })}
             </Button>
             {reviewRequired ? (
-              <p className="text-sm text-muted-foreground">A maintainer reviews files from neighbors before they&apos;re shared.</p>
+              <p className="text-sm text-muted-foreground">{t("A maintainer reviews files from neighbors before they're shared.")}</p>
             ) : null}
           </div>
         </>
@@ -350,6 +366,7 @@ export function FileUploader({
 
 /** Approve or decline a file someone suggested. */
 export function ReviewFileButtons({ slug, fileId, title, compact = false }: { slug: string; fileId: string; title: string; compact?: boolean }) {
+  const { t } = useT();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<ActionResult | null>(null);
   return (
@@ -360,18 +377,18 @@ export function ReviewFileButtons({ slug, fileId, title, compact = false }: { sl
           disabled={pending}
           onClick={() => startTransition(async () => setResult(await reviewFileAction(slug, fileId, "approve")))}
         >
-          <Check aria-hidden /> {compact ? "Share" : "Share on the project"}
+          <Check aria-hidden /> {compact ? t("Share") : t("Share on the project")}
         </Button>
         <Button
           size={compact ? "sm" : "md"}
           variant="outline"
           disabled={pending}
           onClick={() => {
-            if (!window.confirm(`Decline “${title}”? It will be deleted.`)) return;
+            if (!window.confirm(t("Decline “{title}”? It will be deleted.", { title }))) return;
             startTransition(async () => setResult(await reviewFileAction(slug, fileId, "decline")));
           }}
         >
-          Decline
+          {t("Decline")}
         </Button>
       </div>
       {result && !result.ok ? <FormMessage result={result} /> : null}
@@ -382,39 +399,40 @@ export function ReviewFileButtons({ slug, fileId, title, compact = false }: { sl
 type FileDetails = { title: string; description: string; category: FileCategory; access: FileAccess };
 
 export function FileDetailsForm({ slug, fileId, values, isImage }: { slug: string; fileId: string; values: FileDetails; isImage: boolean }) {
+  const { t } = useT();
   const [result, formAction, pending] = useActionState(updateFileAction.bind(null, slug, fileId), null);
   return (
     <form action={formAction} className="flex flex-col gap-4">
-      <Field label="Title" htmlFor="file-title">
+      <Field label={t("Title")} htmlFor="file-title">
         <Input id="file-title" name="title" required maxLength={160} defaultValue={values.title} />
       </Field>
       <Field
-        label="Description (optional)"
+        label={t("Description (optional)")}
         htmlFor="file-description"
-        hint={isImage ? "Say what it shows. Screen readers read this to people who can't see the image." : "Say what it is and where it came from."}
+        hint={isImage ? t("Say what it shows. Screen readers read this to people who can't see the image.") : t("Say what it is and where it came from.")}
       >
         <Textarea id="file-description" name="description" maxLength={2000} defaultValue={values.description} className="min-h-20" />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="What is it?" htmlFor="file-category">
+        <Field label={t("What is it?")} htmlFor="file-category">
           <Select id="file-category" name="category" defaultValue={values.category}>
             {FILE_CATEGORIES.map((category) => (
               <option key={category} value={category}>
-                {FILE_CATEGORY_LABELS[category]}
+                {t(FILE_CATEGORY_LABELS[category])}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Who can see it?" htmlFor="file-access">
+        <Field label={t("Who can see it?")} htmlFor="file-access">
           <Select id="file-access" name="access" defaultValue={values.access}>
-            <option value="public">Everyone who can see the project</option>
-            <option value="members">Project members only</option>
+            <option value="public">{t("Everyone who can see the project")}</option>
+            <option value="members">{t("Project members only")}</option>
           </Select>
         </Field>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <Button type="submit" disabled={pending} className="w-full sm:w-auto">
-          {pending ? "Saving…" : "Save details"}
+          {pending ? t("Saving…") : t("Save details")}
         </Button>
         <FormMessage result={result} />
       </div>
@@ -422,7 +440,8 @@ export function FileDetailsForm({ slug, fileId, values, isImage }: { slug: strin
   );
 }
 
-export function DeleteFileButton({ slug, fileId, title, label = "Delete file" }: { slug: string; fileId: string; title: string; label?: string }) {
+export function DeleteFileButton({ slug, fileId, title, withdraw = false }: { slug: string; fileId: string; title: string; withdraw?: boolean }) {
+  const { t } = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -433,7 +452,7 @@ export function DeleteFileButton({ slug, fileId, title, label = "Delete file" }:
         disabled={pending}
         className="w-full border-danger-line text-danger hover:border-danger hover:bg-danger-soft sm:w-auto"
         onClick={() => {
-          if (!window.confirm(`${label === "Delete file" ? "Delete" : "Withdraw"} “${title}”? This can't be undone.`)) return;
+          if (!window.confirm(withdraw ? t("Withdraw “{title}”? This can't be undone.", { title }) : t("Delete “{title}”? This can't be undone.", { title }))) return;
           startTransition(async () => {
             const outcome = await deleteFileAction(slug, fileId);
             setResult(outcome);
@@ -441,7 +460,7 @@ export function DeleteFileButton({ slug, fileId, title, label = "Delete file" }:
           });
         }}
       >
-        <Trash2 aria-hidden /> {pending ? "Removing…" : label}
+        <Trash2 aria-hidden /> {pending ? t("Removing…") : withdraw ? t("Withdraw file") : t("Delete file")}
       </Button>
       {result && !result.ok ? <FormMessage result={result} /> : null}
     </div>

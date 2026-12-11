@@ -57,9 +57,9 @@ const shifts = ["-1.75rem", "1.5rem", "-1rem", "2rem", "-1.5rem", "0.75rem", "-2
  * The welcome signpost: "welcome" in the languages of the neighborhood,
  * each blade labeled with the language's own name.
  */
-export function Signpost({ greetings, className }: { greetings: Greeting[]; className?: string }) {
+export function Signpost({ greetings, className, label }: { greetings: Greeting[]; className?: string; label: string }) {
   return (
-    <ul className={cn("signpost", className)} aria-label="Welcome, in languages spoken in the neighborhood">
+    <ul className={cn("signpost", className)} aria-label={label}>
       {greetings.map((greeting, index) => (
         <li
           key={greeting.lang}

@@ -23,7 +23,8 @@ import { DOWNLOAD_URL_TTL_SECONDS, contentDisposition, type ObjectHeaders, type 
 import type { Actor, Ctx } from "./context";
 import { DomainError, parseInput } from "./errors";
 import { can, canViewFile, permissionsFor, requireActor, requirePermission, type ProjectAccess } from "./permissions";
-import { accessFor, loadProject, touchProject, type LoadedProject, type Project } from "./projects";
+import { audit } from "./audit";
+import { accessFor, loadProject, maintainedProjectIds, touchProject, type LoadedProject, type Project } from "./projects";
 import { fileContentInput, startUploadInput, updateFileInput, type FileContentInput, type StartUploadInput, type UpdateFileInput } from "./schemas";
 
 // Supporting documents and images. The bytes live in private object storage;
@@ -558,6 +559,15 @@ export async function reviewFile(ctx: Ctx, slug: string, fileId: string, decisio
       .returning({ id: projectFiles.id });
     if (removed.length === 0) throw new DomainError("conflict", "Someone reviewed this file first.");
     await removeObjects(storage, row).catch((error) => console.error("Couldn't delete a declined file's objects", row.id, error));
+    await audit(ctx, {
+      action: "file.declined",
+      projectId: project.id,
+      projectTitle: project.title,
+      organizationId: project.organizationId,
+      targetType: "file",
+      targetId: row.id,
+      metadata: { title: row.title, origin: row.origin },
+    });
     return { declined: true as const };
   }
   const usage = await spaceUsed(ctx.db, project.id);
@@ -569,6 +579,15 @@ export async function reviewFile(ctx: Ctx, slug: string, fileId: string, decisio
     .returning({ id: projectFiles.id });
   if (updated.length === 0) throw new DomainError("conflict", "Someone reviewed this file first.");
   await touchProject(ctx.db, project.id);
+  await audit(ctx, {
+    action: "file.published",
+    projectId: project.id,
+    projectTitle: project.title,
+    organizationId: project.organizationId,
+    targetType: "file",
+    targetId: row.id,
+    metadata: { title: row.title, origin: row.origin },
+  });
   return { declined: false as const, file: toView(await selectFile(ctx.db, eq(projectFiles.id, row.id)), project.slug) };
 }
 
@@ -601,6 +620,17 @@ export async function deleteFile(ctx: Ctx, slug: string, fileId: string) {
   if (!ownUnshared) requirePermission("publishFile", ctx.actor, access);
   await removeObjects(storageFor(ctx), row);
   await ctx.db.delete(projectFiles).where(eq(projectFiles.id, row.id));
+  if (row.status === "active") {
+    await audit(ctx, {
+      action: "file.deleted",
+      projectId: project.id,
+      projectTitle: project.title,
+      organizationId: project.organizationId,
+      targetType: "file",
+      targetId: row.id,
+      metadata: { title: row.title },
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -724,13 +754,20 @@ export async function getFileDownloadUrl(
     .select({
       file: projectFiles,
       projectVisibility: projects.visibility,
+      organizationId: projects.organizationId,
+      agentAccess: projects.agentAccess,
     })
     .from(projectFiles)
     .innerJoin(projects, eq(projects.id, projectFiles.projectId))
     .where(eq(projectFiles.id, fileId))
     .limit(1);
   if (!row) throw new DomainError("not_found", "File not found.");
-  const access: ProjectAccess = await accessFor(ctx, { id: row.file.projectId, visibility: row.projectVisibility });
+  const access: ProjectAccess = await accessFor(ctx, {
+    id: row.file.projectId,
+    visibility: row.projectVisibility,
+    organizationId: row.organizationId,
+    agentAccess: row.agentAccess,
+  });
   if (!canViewFile(ctx.actor, access, row.file)) throw new DomainError("not_found", "File not found.");
   if (row.file.status === "uploading") throw new DomainError("not_found", "File not found.");
 
@@ -845,7 +882,7 @@ export async function listFilesToReview(ctx: Ctx) {
     .where(
       and(
         eq(projectFiles.status, "pending"),
-        sql`exists (select 1 from project_members m where m.project_id = ${projectFiles.projectId} and m.user_id = ${actor.userId} and m.role in ('owner', 'maintainer'))`,
+        sql`${projectFiles.projectId} in ${maintainedProjectIds(actor.userId)}`,
       ),
     )
     .orderBy(desc(projectFiles.createdAt))

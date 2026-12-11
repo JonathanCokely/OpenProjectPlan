@@ -1,6 +1,6 @@
 import { completable, type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { CATEGORY_LABELS, POLICY_STATUS_LABELS, STAGE_LABELS, TASK_STATUS_LABELS } from "@/lib/constants";
+import { POLICY_STATUS_LABELS, TASK_STATUS_LABELS } from "@/lib/constants";
 import { formatCents } from "@/lib/format";
 import { siteConfig } from "@/lib/site";
 import {
@@ -8,8 +8,10 @@ import {
   getPortfolioMetrics,
   getProjectMetrics,
   getProjectOverview,
+  getTaxonomy,
   listMyProjects,
   listProjects,
+  resolveTerm,
   type Ctx,
 } from "../domain";
 import { projectUrl } from "./helpers";
@@ -38,7 +40,9 @@ async function projectBriefing(ctx: Ctx, slug: string) {
   const facts = [
     `- Title: ${p.title}`,
     `- Address on ${siteConfig.name}: ${projectUrl(p.slug)}`,
-    `- Stage: ${STAGE_LABELS[p.stage]} · Category: ${CATEGORY_LABELS[p.category]} · ${p.visibility === "private" ? "Private project" : "Public project"}`,
+    `- Stage: ${o.terms.stage.label} · Category: ${o.terms.category.label} · ${p.visibility === "private" ? "Private project" : "Public project"}`,
+    ...(o.organization ? [`- Organization: ${o.organization.name}`] : []),
+    ...o.details.map((d) => `- ${d.field.label}: ${d.value}`),
     `- Location: ${[p.address, p.neighborhood, p.city].filter(Boolean).join(", ") || "not given"}`,
     `- Led by: ${o.ownerName}`,
     `- Supporters (upvotes): ${t.supporters}`,
@@ -214,11 +218,12 @@ ${briefing}`);
     async ({ neighborhood, city }) => {
       const metrics = await getCommunityMetrics(ctx, { neighborhood, city });
       const projects = await listProjects(ctx, { neighborhood, limit: 50 });
+      const taxonomy = await getTaxonomy(ctx.db);
       const list = projects.length
         ? projects
             .map(
               (p) =>
-                `- ${p.title} (${STAGE_LABELS[p.stage]}, ${CATEGORY_LABELS[p.category]}${p.neighborhood ? `, ${p.neighborhood}` : ""}): ${p.summary || "no summary"} · ${p.votes} supporters · ${formatCents(p.pledgedCents)} pledged · ${projectUrl(p.slug)}`,
+                `- ${p.title} (${resolveTerm(taxonomy, "stage", p.stage).label}, ${resolveTerm(taxonomy, "category", p.category).label}${p.neighborhood ? `, ${p.neighborhood}` : ""}): ${p.summary || "no summary"} · ${p.votes} supporters · ${formatCents(p.pledgedCents)} pledged · ${projectUrl(p.slug)}`,
             )
             .join("\n")
         : "- No public projects yet.";

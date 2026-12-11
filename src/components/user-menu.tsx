@@ -1,13 +1,17 @@
+import { UserRound } from "lucide-react";
 import Link from "next/link";
-import { getSession } from "@/server/session";
+import { getT } from "@/server/i18n";
+import { getActor, getSession } from "@/server/session";
 import { MobileMenu } from "./mobile-menu";
 import { SignOutButton } from "./sign-out-button";
 import { buttonClass } from "./ui/button";
 
 export async function UserMenu() {
+  const { t, locale } = await getT();
   const session = await getSession();
+  const actor = await getActor();
   const member = session && !session.user.isAnonymous ? session.user : null;
-  const firstName = member?.name.split(" ")[0] || "Dashboard";
+  const firstName = member?.name.split(" ")[0] || t("Dashboard");
 
   return (
     <>
@@ -16,26 +20,34 @@ export async function UserMenu() {
         {member ? (
           <>
             <Link href="/projects/new" className={buttonClass({ variant: "onDark", size: "sm" })}>
-              New project
+              {t("New project")}
             </Link>
             <Link href="/dashboard" className={buttonClass({ variant: "onDarkGhost", size: "sm" })}>
               {firstName}
+            </Link>
+            <Link
+              href="/account"
+              aria-label={t("Your account")}
+              title={t("Your account")}
+              className={buttonClass({ variant: "onDarkGhost", size: "icon" })}
+            >
+              <UserRound aria-hidden />
             </Link>
             <SignOutButton />
           </>
         ) : (
           <>
             <Link href="/sign-in" className={buttonClass({ variant: "onDarkGhost", size: "sm" })}>
-              Sign in
+              {t("Sign in")}
             </Link>
             <Link href="/sign-up" className={buttonClass({ variant: "onDark", size: "sm" })}>
-              Create account
+              {t("Create account")}
             </Link>
           </>
         )}
       </div>
       {/* Phones and small tablets: a menu. */}
-      <MobileMenu member={member ? { name: member.name } : null} />
+      <MobileMenu member={member ? { name: member.name } : null} locale={locale} isSiteAdmin={Boolean(actor?.isSiteAdmin)} />
     </>
   );
 }

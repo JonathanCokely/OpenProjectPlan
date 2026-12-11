@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import type { FileAccess, FileCategory } from "@/lib/files";
 import * as domain from "../domain";
 import { getCtx } from "../session";
-import { formFields, runAction, type ActionResult } from "./result";
+import { done, formFields, runAction, type ActionResult } from "./result";
 
 export type StartedUpload = {
   fileId: string;
@@ -46,7 +46,7 @@ export async function reviewFileAction(slug: string, fileId: string, decision: "
   const result = await runAction(async () => domain.reviewFile(await getCtx(), slug, fileId, decision));
   if (!result.ok) return result;
   refresh();
-  return { ok: true, message: decision === "approve" ? "Shared on the project." : "Declined and deleted." };
+  return done(decision === "approve" ? "Shared on the project." : "Declined and deleted.");
 }
 
 export async function updateFileAction(slug: string, fileId: string, _previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
@@ -56,7 +56,7 @@ export async function updateFileAction(slug: string, fileId: string, _previous: 
   const result = await runAction(async () => domain.updateFileDetails(await getCtx(), slug, fileId, input));
   if (!result.ok) return result;
   refresh();
-  return { ok: true, message: "Saved." };
+  return done("Saved.");
 }
 
 export async function deleteFileAction(slug: string, fileId: string): Promise<ActionResult> {

@@ -1,6 +1,7 @@
 import { ArrowRightLeft, Minus, Pencil, Plus } from "lucide-react";
 import { summarizeChanges, wordDiff, type SectionChange } from "@/lib/sections";
 import { cn } from "@/lib/utils";
+import { getT } from "@/server/i18n";
 import { Markdown } from "./markdown";
 
 function InlineDiff({ before, after }: { before: string; after: string }) {
@@ -31,21 +32,22 @@ const labels = {
 } as const;
 
 /** Tracked-changes view of a plan: only sections that changed, with word-level highlights. */
-export function SectionDiff({ changes, conflictIds = [] }: { changes: SectionChange[]; conflictIds?: string[] }) {
+export async function SectionDiff({ changes, conflictIds = [] }: { changes: SectionChange[]; conflictIds?: string[] }) {
+  const { t, tn } = await getT();
   const visible = changes.filter((change) => change.kind !== "unchanged" || change.moved);
   const summary = summarizeChanges(changes);
   const conflicts = new Set(conflictIds);
 
-  if (visible.length === 0) return <p className="text-sm text-muted-foreground">No changes.</p>;
+  if (visible.length === 0) return <p className="text-sm text-muted-foreground">{t("No changes.")}</p>;
 
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm font-semibold text-muted-foreground">
         {[
-          summary.modified && `${summary.modified} edited`,
-          summary.added && `${summary.added} added`,
-          summary.removed && `${summary.removed} removed`,
-          summary.moved && `${summary.moved} moved`,
+          summary.modified && tn(summary.modified, "{count} section edited", "{count} sections edited"),
+          summary.added && tn(summary.added, "{count} section added", "{count} sections added"),
+          summary.removed && tn(summary.removed, "{count} section removed", "{count} sections removed"),
+          summary.moved && tn(summary.moved, "{count} section moved", "{count} sections moved"),
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -65,7 +67,7 @@ export function SectionDiff({ changes, conflictIds = [] }: { changes: SectionCha
                   label.className,
                 )}
               >
-                <label.icon aria-hidden /> {label.text}
+                <label.icon aria-hidden /> {t(label.text)}
               </span>
               {change.titleChanged ? (
                 <h3 className="text-[1.05rem] font-extrabold">
@@ -75,29 +77,29 @@ export function SectionDiff({ changes, conflictIds = [] }: { changes: SectionCha
               ) : (
                 <h3 className="text-[1.05rem] font-extrabold">{title}</h3>
               )}
-              {change.moved && change.kind !== "unchanged" ? <span className="text-xs text-muted-foreground">· moved</span> : null}
+              {change.moved && change.kind !== "unchanged" ? <span className="text-xs text-muted-foreground">· {t("moved")}</span> : null}
               {conflicts.has(change.id) ? (
-                <span className="text-sm font-bold text-support-ink sm:ml-auto">Also changed in the current plan</span>
+                <span className="text-sm font-bold text-support-ink sm:ml-auto">{t("Also changed in the current plan")}</span>
               ) : null}
             </header>
             <div className="px-4 py-3">
               {change.kind === "added" && change.after ? (
                 <div className="rounded-lg bg-added-soft/60 px-3 py-2">
-                  <Markdown>{change.after.body || "_(empty)_"}</Markdown>
+                  <Markdown>{change.after.body || `_(${t("empty")})_`}</Markdown>
                 </div>
               ) : null}
               {change.kind === "removed" && change.before ? (
                 <div className="rounded-lg bg-removed-soft/60 px-3 py-2 opacity-80">
-                  <Markdown>{change.before.body || "_(empty)_"}</Markdown>
+                  <Markdown>{change.before.body || `_(${t("empty")})_`}</Markdown>
                 </div>
               ) : null}
               {change.kind === "modified" && change.bodyChanged ? (
                 <InlineDiff before={change.before?.body ?? ""} after={change.after?.body ?? ""} />
               ) : null}
               {change.kind === "modified" && !change.bodyChanged ? (
-                <p className="text-sm text-muted-foreground">Only the title changed.</p>
+                <p className="text-sm text-muted-foreground">{t("Only the title changed.")}</p>
               ) : null}
-              {change.kind === "unchanged" ? <p className="text-sm text-muted-foreground">Moved to a new position.</p> : null}
+              {change.kind === "unchanged" ? <p className="text-sm text-muted-foreground">{t("Moved to a new position.")}</p> : null}
             </div>
           </section>
         );

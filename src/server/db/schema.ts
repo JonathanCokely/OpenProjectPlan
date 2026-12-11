@@ -1,6 +1,8 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   doublePrecision,
   index,
   integer,
@@ -10,18 +12,23 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import {
+  AGENT_ACCESS_LEVELS,
+  CONTACT_STATUSES,
   CONTENT_ORIGINS,
   MEMBER_ROLES,
+  ORG_ROLES,
   PLEDGE_KINDS,
   POLICY_STATUSES,
-  PROJECT_CATEGORIES,
-  PROJECT_STAGES,
   PROJECT_VISIBILITIES,
   PROPOSAL_STATUSES,
   TASK_STATUSES,
+  TERM_KINDS,
+  TERM_STATUSES,
+  TRANSLATION_STATUSES,
 } from "../../lib/constants";
 import { FILE_ACCESS_LEVELS, FILE_CATEGORIES, FILE_STATUSES } from "../../lib/files";
 import type { PlanSection } from "../../lib/sections";
@@ -42,8 +49,6 @@ const updatedAt = () =>
     .$onUpdate(() => new Date());
 
 export const projectVisibility = pgEnum("project_visibility", PROJECT_VISIBILITIES);
-export const projectStage = pgEnum("project_stage", PROJECT_STAGES);
-export const projectCategory = pgEnum("project_category", PROJECT_CATEGORIES);
 export const memberRole = pgEnum("member_role", MEMBER_ROLES);
 export const proposalStatus = pgEnum("proposal_status", PROPOSAL_STATUSES);
 export const contentOrigin = pgEnum("content_origin", CONTENT_ORIGINS);
@@ -53,6 +58,49 @@ export const pledgeKind = pgEnum("pledge_kind", PLEDGE_KINDS);
 export const fileStatus = pgEnum("file_status", FILE_STATUSES);
 export const fileAccess = pgEnum("file_access", FILE_ACCESS_LEVELS);
 export const fileCategory = pgEnum("file_category", FILE_CATEGORIES);
+export const agentAccess = pgEnum("agent_access", AGENT_ACCESS_LEVELS);
+export const orgRole = pgEnum("org_role", ORG_ROLES);
+export const termKind = pgEnum("term_kind", TERM_KINDS);
+export const termStatus = pgEnum("term_status", TERM_STATUSES);
+export const contactStatus = pgEnum("contact_status", CONTACT_STATUSES);
+export const translationStatus = pgEnum("translation_status", TRANSLATION_STATUSES);
+
+/** A neighborhood association, CDC, nonprofit, city office, or business that runs projects together. */
+export const organizations = pgTable("organizations", {
+  id: id(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  /** One of ORG_KINDS. */
+  kind: text("kind").notNull().default("other"),
+  description: text("description").notNull().default(""),
+  website: text("website"),
+  contactEmail: text("contact_email"),
+  neighborhood: text("neighborhood"),
+  /** Policies applied to projects started under the organization. */
+  defaultVisibility: projectVisibility("default_visibility").notNull().default("public"),
+  defaultAgentAccess: agentAccess("default_agent_access").notNull().default("contribute"),
+  membersCanCreateProjects: boolean("members_can_create_projects").notNull().default(true),
+  createdById: text("created_by_id")
+    .notNull()
+    .references(() => user.id),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const organizationMembers = pgTable(
+  "organization_members",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: orgRole("role").notNull().default("member"),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.userId] }), index("organization_members_user_idx").on(t.userId)],
+);
 
 /** A project ("repository"): the public plan plus everything gathered around it. */
 export const projects = pgTable(
@@ -63,8 +111,11 @@ export const projects = pgTable(
     title: text("title").notNull(),
     summary: text("summary").notNull().default(""),
     visibility: projectVisibility("visibility").notNull().default("public"),
-    stage: projectStage("stage").notNull().default("idea"),
-    category: projectCategory("category").notNull().default("other"),
+    /** A stage term's key (built-in: PROJECT_STAGES). */
+    stage: text("stage").notNull().default("idea"),
+    /** A category term's key (built-in: PROJECT_CATEGORIES). */
+    category: text("category").notNull().default("other"),
+    /** A neighborhood's name, as its term is labeled. */
     neighborhood: text("neighborhood"),
     city: text("city"),
     address: text("address"),
@@ -75,11 +126,23 @@ export const projects = pgTable(
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id),
+    /** Set when an organization owns the project; its admins manage it too. */
+    organizationId: text("organization_id").references(() => organizations.id, { onDelete: "set null" }),
+    /** The language the plan is written in. The AI translation cache fills in the others. */
+    language: text("language").notNull().default("en"),
+    autoTranslate: boolean("auto_translate").notNull().default(true),
+    agentAccess: agentAccess("agent_access").notNull().default("contribute"),
+    /** Whether visitors can share their contact information with the organizers. */
+    contactEnabled: boolean("contact_enabled").notNull().default(true),
+    /** Shown above the contact form, e.g. "We need volunteers with trucks on Saturdays." */
+    contactPrompt: text("contact_prompt").notNull().default(""),
+    /** Values for detail fields (taxonomy terms of kind `detail`), keyed by the field's key. */
+    details: jsonb("details").$type<Record<string, string>>().notNull().default({}),
     proposalSeq: integer("proposal_seq").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("projects_listing_idx").on(t.visibility, t.updatedAt)],
+  (t) => [index("projects_listing_idx").on(t.visibility, t.updatedAt), index("projects_organization_idx").on(t.organizationId)],
 );
 
 export const projectMembers = pgTable(
@@ -327,5 +390,180 @@ export const projectFiles = pgTable(
   (t) => [
     index("project_files_project_idx").on(t.projectId, t.status, t.createdAt),
     index("project_files_uploader_idx").on(t.uploaderId, t.createdAt),
+  ],
+);
+
+/**
+ * Invitation links. One table for both kinds: joining an organization (role is an
+ * ORG_ROLE) or joining a project's team (role is a MEMBER_ROLE). Only a hash of the
+ * token is stored; the link is shown once, when it's made.
+ */
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: id(),
+    organizationId: text("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+    projectId: text("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    role: text("role").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    /** When set, only someone signed in with this email can accept. */
+    email: text("email"),
+    note: text("note").notNull().default(""),
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedById: text("accepted_by_id").references(() => user.id, { onDelete: "set null" }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("invitations_organization_idx").on(t.organizationId),
+    index("invitations_project_idx").on(t.projectId),
+    check("invitations_one_target", sql`(${t.organizationId} is null) <> (${t.projectId} is null)`),
+  ],
+);
+
+/**
+ * Who changed what, when. Written by the domain layer for anything an owner,
+ * organization admin, or auditor would want to trace. Never edited.
+ */
+export const auditEvents = pgTable(
+  "audit_events",
+  {
+    id: id(),
+    /** Dotted name, e.g. `project.visibility_changed`. */
+    action: text("action").notNull(),
+    actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+    /** The actor's name when it happened, so the log reads the same after renames. */
+    actorName: text("actor_name").notNull().default(""),
+    /** `web`, `mcp` (an AI agent acting for the actor), or `system`. */
+    via: text("via").notNull().default("web"),
+    agentClient: text("agent_client"),
+    organizationId: text("organization_id").references(() => organizations.id, { onDelete: "set null" }),
+    projectId: text("project_id").references(() => projects.id, { onDelete: "set null" }),
+    projectTitle: text("project_title"),
+    targetType: text("target_type"),
+    targetId: text("target_id"),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("audit_events_project_idx").on(t.projectId, t.createdAt),
+    index("audit_events_organization_idx").on(t.organizationId, t.createdAt),
+    index("audit_events_actor_idx").on(t.actorId, t.createdAt),
+    index("audit_events_created_idx").on(t.createdAt),
+  ],
+);
+
+/**
+ * Contact information a visitor or member chose to share with a project's organizers.
+ * Only owners and maintainers see it, and never through AI agents.
+ */
+export const projectContacts = pgTable(
+  "project_contacts",
+  {
+    id: id(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** The account (or guest session) that sent it, if any. */
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    email: text("email"),
+    phone: text("phone"),
+    message: text("message").notNull().default(""),
+    interests: text("interests").array().notNull().default(sql`'{}'::text[]`),
+    preferredLanguage: text("preferred_language"),
+    neighborhood: text("neighborhood"),
+    status: contactStatus("status").notNull().default("new"),
+    /** Organizers' private notes. */
+    note: text("note").notNull().default(""),
+    /** Keyed hash of the sender's network address, for rate limits. Never the address itself. */
+    sourceHash: text("source_hash"),
+    handledById: text("handled_by_id").references(() => user.id, { onDelete: "set null" }),
+    handledAt: timestamp("handled_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("project_contacts_project_idx").on(t.projectId, t.status, t.createdAt),
+    index("project_contacts_source_idx").on(t.sourceHash, t.createdAt),
+    index("project_contacts_user_idx").on(t.userId),
+  ],
+);
+
+/**
+ * Codified project details: categories, stages, neighborhoods, and detail fields
+ * (Council district, Parcel ID, ...). Built-in terms ship with the app; people add
+ * new ones while creating a project, and they join everyone's lists once a site
+ * admin (or, for an organization's own terms, an organization admin) approves them.
+ */
+export const taxonomyTerms = pgTable(
+  "taxonomy_terms",
+  {
+    id: id(),
+    kind: termKind("kind").notNull(),
+    /** Stable identifier stored on projects (categories, stages, detail fields). */
+    key: text("key").notNull(),
+    label: text("label").notNull(),
+    /** The label in other languages, e.g. { "es": "Parque" }. */
+    labels: jsonb("labels").$type<Record<string, string>>().notNull().default({}),
+    description: text("description").notNull().default(""),
+    /** Set for an organization's own terms; null for terms everyone uses. */
+    organizationId: text("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+    status: termStatus("status").notNull().default("pending"),
+    /** Stages: one of STAGE_TONES. */
+    tone: text("tone"),
+    /** Categories: one of CATEGORY_ICON_NAMES. */
+    icon: text("icon"),
+    /** Detail fields: one of DETAIL_FIELD_TYPES, and the choices for `select`. */
+    fieldType: text("field_type"),
+    options: jsonb("options").$type<string[]>().notNull().default([]),
+    position: integer("position").notNull().default(100),
+    builtIn: boolean("built_in").notNull().default(false),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    reviewedById: text("reviewed_by_id").references(() => user.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("taxonomy_terms_scope_key").on(t.kind, t.organizationId, t.key).nullsNotDistinct(),
+    index("taxonomy_terms_kind_idx").on(t.kind, t.status, t.position),
+  ],
+);
+
+/**
+ * Machine translations of a project's text, made by an AI agent whenever the plan or
+ * project changes. Each item (title, summary, a section's title or body, a roadmap
+ * entry) is stored with a hash of the text it was translated from, so only changed
+ * items are translated again and stale ones are never shown as current.
+ */
+export const contentTranslations = pgTable(
+  "content_translations",
+  {
+    id: id(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    locale: text("locale").notNull(),
+    sourceLocale: text("source_locale").notNull(),
+    items: jsonb("items").$type<Record<string, { hash: string; text: string }>>().notNull().default({}),
+    status: translationStatus("status").notNull().default("pending"),
+    model: text("model"),
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set while a job is translating, so two jobs don't do the same work. */
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("content_translations_project_locale_idx").on(t.projectId, t.locale),
+    index("content_translations_status_idx").on(t.status, t.requestedAt),
   ],
 );

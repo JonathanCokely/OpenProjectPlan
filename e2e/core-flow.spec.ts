@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const run = Date.now().toString(36);
 const owner = { name: "Rosa Rivera", email: `rosa-${run}@example.test`, password: "correct-horse-battery" };
@@ -25,6 +25,12 @@ async function signIn(page: Page, person: typeof owner) {
 async function signOut(page: Page) {
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL((url) => url.pathname === "/");
+}
+
+/** A click before React attaches its handlers does nothing, so wait until it has. */
+async function hydrated(locator: Locator): Promise<Locator> {
+  await expect.poll(() => locator.evaluate((element) => Object.keys(element).some((key) => key.startsWith("__reactFiber")))).toBe(true);
+  return locator;
 }
 
 async function replaceSectionText(page: Page, sectionTitle: string, text: string) {
@@ -92,7 +98,7 @@ test("start a project, edit the plan, propose, review, and support", async ({ pa
   const guestContext = await browser.newContext();
   const guest = await guestContext.newPage();
   await guest.goto(projectUrl);
-  await guest.getByRole("button", { name: /Support this project/ }).click();
+  await (await hydrated(guest.getByRole("button", { name: /Support this project/ }))).click();
   await expect(guest.getByRole("button", { name: /Supported/ })).toBeVisible();
   await guest.getByLabel("Comment").fill("I'd walk my dog here every day.");
   await guest.getByRole("button", { name: "Post comment" }).click();

@@ -13,7 +13,8 @@ import { documents, proposals, revisions, user } from "../db/schema";
 import type { Ctx } from "./context";
 import { DomainError, parseInput } from "./errors";
 import { requireActor, requirePermission } from "./permissions";
-import { loadProject, touchProject } from "./projects";
+import { audit } from "./audit";
+import { loadProject, requestTranslationHook, touchProject } from "./projects";
 import { saveRevisionInput } from "./schemas";
 
 export type Revision = typeof revisions.$inferSelect;
@@ -176,5 +177,15 @@ export async function saveRevision(
     });
   });
   await touchProject(ctx.db, project.id);
+  await audit(ctx, {
+    action: "plan.saved",
+    projectId: project.id,
+    projectTitle: project.title,
+    organizationId: project.organizationId,
+    targetType: "revision",
+    targetId: revision.id,
+    metadata: { version: revision.number, message: revision.message },
+  });
+  await requestTranslationHook(ctx, project.id);
   return revision;
 }

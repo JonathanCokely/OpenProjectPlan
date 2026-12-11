@@ -1,6 +1,6 @@
 import { Bot } from "lucide-react";
 import type { CommentView } from "@/server/domain";
-import { displayName, formatDate } from "@/lib/format";
+import { getT } from "@/server/i18n";
 import { AgentBadge } from "./badges";
 import { Markdown } from "./markdown";
 
@@ -45,12 +45,13 @@ function Avatar({ name, isGuest, isAgent }: { name: string; isGuest: boolean; is
   );
 }
 
-export function CommentList({ comments, empty = "No comments yet. Start the conversation." }: { comments: CommentView[]; empty?: string }) {
-  if (comments.length === 0) return <p className="text-muted-foreground">{empty}</p>;
+export async function CommentList({ comments, empty }: { comments: CommentView[]; empty?: string }) {
+  const { t, date } = await getT();
+  if (comments.length === 0) return <p className="text-muted-foreground">{empty ?? t("No comments yet. Start the conversation.")}</p>;
   return (
     <ol className="flex flex-col gap-4">
       {comments.map((comment) => {
-        const name = displayName(comment.authorName, comment.authorIsGuest);
+        const name = comment.authorIsGuest ? t("Guest") : comment.authorName?.trim() || t("Someone");
         return (
           <li key={comment.id} className="flex gap-3">
             <Avatar name={name} isGuest={Boolean(comment.authorIsGuest)} isAgent={comment.origin === "agent"} />
@@ -58,7 +59,7 @@ export function CommentList({ comments, empty = "No comments yet. Start the conv
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                 <span className="font-extrabold">{name}</span>
                 {comment.origin === "agent" ? <AgentBadge client={comment.agentClient} /> : null}
-                <span className="text-muted-foreground">{formatDate(comment.createdAt)}</span>
+                <span className="text-muted-foreground">{date(comment.createdAt)}</span>
               </div>
               <Markdown className="mt-1.5 text-[1rem]">{comment.body}</Markdown>
             </div>

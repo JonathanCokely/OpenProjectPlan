@@ -1,33 +1,23 @@
-import {
-  Bot,
-  Bus,
-  Construction,
-  Home,
-  Leaf,
-  Lock,
-  Palette,
-  Shapes,
-  Store,
-  Trees,
-  Utensils,
-  type LucideIcon,
-} from "lucide-react";
+import { Bot, Building2, Languages, Lock, Shapes } from "lucide-react";
 import type { ReactNode } from "react";
 import {
-  CATEGORY_LABELS,
   POLICY_STATUS_LABELS,
   PROPOSAL_STATUS_LABELS,
-  STAGE_LABELS,
+  type CategoryIconName,
   type PolicyStatus,
-  type ProjectCategory,
-  type ProjectStage,
   type ProposalStatus,
+  type StageTone,
 } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { getT } from "@/server/i18n";
+import { CATEGORY_ICONS, STAGE_TONE_STYLES } from "./term-styles";
 
-export function Badge({ className, children }: { className?: string; children: ReactNode }) {
+export { CATEGORY_ICONS, STAGE_TONE_STYLES };
+
+export function Badge({ className, children, title }: { className?: string; children: ReactNode; title?: string }) {
   return (
     <span
+      title={title}
       className={cn(
         "inline-flex h-6 items-center gap-1 rounded-md border px-2 pt-px text-[0.8rem] leading-none font-bold whitespace-nowrap [&_svg]:size-3.5",
         className,
@@ -38,50 +28,44 @@ export function Badge({ className, children }: { className?: string; children: R
   );
 }
 
-// Stages borrow street-sign meanings: white for an idea, blue for information
-// and planning, school-zone yellow when help is needed, work-zone orange while
-// work is underway, green once it's done.
-const stageStyles: Record<ProjectStage, string> = {
-  idea: "border-control bg-card text-ink",
-  planning: "border-info bg-info text-white",
-  seeking_support: "border-support-hover bg-support text-ink",
-  in_progress: "border-work bg-work text-ink",
-  completed: "border-primary bg-primary text-white",
-  paused: "border-line-strong bg-muted text-muted-foreground",
-};
+type TermLike = { label: string; tone?: StageTone; icon?: CategoryIconName; status?: string };
 
-export function StageBadge({ stage }: { stage: ProjectStage }) {
-  return <Badge className={stageStyles[stage]}>{STAGE_LABELS[stage]}</Badge>;
+export async function StageBadge({ stage }: { stage: TermLike }) {
+  const { t } = await getT();
+  return (
+    <Badge className={STAGE_TONE_STYLES[stage.tone ?? "neutral"]} title={stage.status === "pending" ? t("Waiting for approval") : undefined}>
+      {stage.label}
+    </Badge>
+  );
 }
 
-export const CATEGORY_ICONS: Record<ProjectCategory, LucideIcon> = {
-  public_space: Trees,
-  infrastructure: Construction,
-  small_business: Store,
-  housing: Home,
-  arts_culture: Palette,
-  food: Utensils,
-  transportation: Bus,
-  environment: Leaf,
-  other: Shapes,
-};
-
 /** Category as a quiet icon and label; color is reserved for stage. */
-export function CategoryBadge({ category, className }: { category: ProjectCategory; className?: string }) {
-  const Icon = CATEGORY_ICONS[category];
+export function CategoryBadge({ category, className }: { category: TermLike; className?: string }) {
+  const Icon = CATEGORY_ICONS[category.icon ?? "shapes"] ?? Shapes;
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground", className)}>
       <Icon className="size-4" aria-hidden />
-      {CATEGORY_LABELS[category]}
+      {category.label}
     </span>
   );
 }
 
-export function PrivateBadge() {
+export async function PrivateBadge() {
+  const { t } = await getT();
   return (
     <Badge className="border-ink bg-ink text-white">
-      <Lock aria-hidden /> Private
+      <Lock aria-hidden /> {t("Private")}
     </Badge>
+  );
+}
+
+/** Shown on projects an organization runs. */
+export function OrganizationBadge({ name }: { name: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground">
+      <Building2 className="size-4" aria-hidden />
+      {name}
+    </span>
   );
 }
 
@@ -92,15 +76,27 @@ const proposalStyles: Record<ProposalStatus, string> = {
   withdrawn: "border-line bg-muted text-muted-foreground",
 };
 
-export function ProposalStatusBadge({ status }: { status: ProposalStatus }) {
-  return <Badge className={proposalStyles[status]}>{PROPOSAL_STATUS_LABELS[status]}</Badge>;
+export async function ProposalStatusBadge({ status }: { status: ProposalStatus }) {
+  const { t } = await getT();
+  return <Badge className={proposalStyles[status]}>{t(PROPOSAL_STATUS_LABELS[status])}</Badge>;
 }
 
 /** Marks anything an AI agent wrote, so reviewers always know. */
-export function AgentBadge({ client }: { client?: string | null }) {
+export async function AgentBadge({ client }: { client?: string | null }) {
+  const { t } = await getT();
   return (
     <Badge className="border-agent-line bg-agent-soft text-agent">
-      <Bot aria-hidden /> {client ? `AI agent · ${client}` : "AI agent"}
+      <Bot aria-hidden /> {client ? t("AI agent · {client}", { client }) : t("AI agent")}
+    </Badge>
+  );
+}
+
+/** Marks text the AI translation agent wrote. Violet, like everything else AI-made. */
+export async function TranslatedBadge() {
+  const { t } = await getT();
+  return (
+    <Badge className="border-agent-line bg-agent-soft text-agent">
+      <Languages aria-hidden /> {t("AI translation")}
     </Badge>
   );
 }
@@ -113,6 +109,7 @@ const policyStyles: Record<PolicyStatus, string> = {
   not_applicable: "border-line bg-muted text-muted-foreground",
 };
 
-export function PolicyStatusBadge({ status }: { status: PolicyStatus }) {
-  return <Badge className={policyStyles[status]}>{POLICY_STATUS_LABELS[status]}</Badge>;
+export async function PolicyStatusBadge({ status }: { status: PolicyStatus }) {
+  const { t } = await getT();
+  return <Badge className={policyStyles[status]}>{t(POLICY_STATUS_LABELS[status])}</Badge>;
 }
